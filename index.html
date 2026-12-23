@@ -28,14 +28,19 @@ i,em{font-style:normal}
 #score{position:absolute;right:calc(var(--u)*2.6);top:calc(var(--u)*1.6);text-align:right}
 #score small{display:block;font-size:calc(var(--u)*1.25);opacity:.85}
 #score b{font-size:calc(var(--u)*2.9);font-variant-numeric:tabular-nums}
-#combo{position:absolute;left:calc(var(--u)*3);bottom:calc(var(--u)*8.4);opacity:0;transform:translateX(-12px);transition:.15s}
+#score .bar{margin-left:auto}#score .bar i{background:#ffe27a}
+#goal-t{margin-top:.4em}
+#pace{font-weight:900;color:#9affc8}#pace.behind{color:#ffb0c0}
+#combo{position:absolute;left:calc(var(--u)*3);bottom:calc(var(--u)*2.8);opacity:0;transform:translateX(-12px);transition:.15s}
 #combo.on{opacity:1;transform:none}
 #combo b{font-size:calc(var(--u)*6.4);line-height:.9;font-variant-numeric:tabular-nums}
-#combo small{font-size:calc(var(--u)*1.7);margin-left:.4em}
+#combo b{display:block;transform-origin:0 60%}
+#combo small,#combo em{display:block;font-size:calc(var(--u)*1.7);margin-top:.35em}
+#combo.hot b{color:#ffd76a}#combo.max b{color:#ff8a5a;text-shadow:0 0 calc(var(--u)*1.4) #ff4f4f}
+#mul-n.bump{animation:bump .3s}
+@keyframes bump{0%{transform:scale(1.55)}100%{transform:none}}
 .bar{display:block;height:calc(var(--u)*.4);width:calc(var(--u)*14);margin-top:calc(var(--u)*.5);border-radius:9px;background:rgba(255,255,255,.22)}
 .bar i{display:block;height:100%;width:0;border-radius:9px;background:#fff}
-#heat{position:absolute;left:calc(var(--u)*3);bottom:calc(var(--u)*3)}
-#heat .bar i{background:linear-gradient(90deg,#ffd76a,#ff4f4f)}
 #starbox{position:absolute;right:calc(var(--u)*3);bottom:calc(var(--u)*2.8);text-align:right;color:#ffe08a}
 #starbox b{font-size:calc(var(--u)*3.2);font-variant-numeric:tabular-nums}
 #starbox small{display:block;font-size:calc(var(--u)*1.35);color:#fff}
@@ -46,6 +51,7 @@ body.touch #btn-pause{display:block}
 #pops{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .pop{position:absolute;opacity:0;white-space:nowrap;font-weight:900;font-size:calc(var(--u)*2.3);transform:translate(-50%,-50%);-webkit-text-stroke:calc(var(--u)*.32) rgba(12,8,30,.85);paint-order:stroke fill}
 .pop.on{animation:pop .72s cubic-bezier(.2,.9,.3,1) forwards}
+.pop small{display:block;font-size:.5em;color:#ffe27a;text-align:center}
 .pop.near{color:#ffd8a0}
 .pop.just{font-size:calc(var(--u)*4);color:#fff;text-shadow:0 0 calc(var(--u)*1.2) #ff8a2a}
 .pop.full{font-size:calc(var(--u)*3.3);color:#ffe27a}
@@ -105,7 +111,7 @@ body.touch #btn-pause{display:block}
 
 #screen.result{align-items:flex-end;padding-right:calc(var(--u)*7)}
 .rbox{position:relative;padding:calc(var(--u)*2.2) calc(var(--u)*3);border-radius:calc(var(--u)*2);background:rgba(8,8,28,.66)}
-.rk{position:absolute;right:calc(var(--u)*1.4);top:calc(var(--u)*-6.2);font:900 calc(var(--u)*8)/1 var(--m);color:var(--ac);opacity:.9}
+.rk{position:absolute;right:calc(100% + var(--u)*1);top:0;font:900 calc(var(--u)*8)/1 var(--m);color:var(--ac);opacity:.9}
 .rbox table{border-spacing:0 .34em;font-size:calc(var(--u)*2)}
 .rbox th{text-align:left;font-size:calc(var(--u)*1.6);padding-right:2em;opacity:.85}
 .rbox td{text-align:right;min-width:7.5em;font-variant-numeric:tabular-nums}
@@ -116,6 +122,9 @@ body.touch #btn-pause{display:block}
 .rank[data-r="0"]{color:#bcd6ee}.rank[data-r="1"]{color:#9affc8}.rank[data-r="2"]{color:#ffe27a}.rank[data-r="3"]{color:#ff9a4d}.rank[data-r="4"]{color:#ff5f8f;text-shadow:0 0 calc(var(--u)*2) #ff5f8f}
 .memo{margin-top:calc(var(--u)*1.4);font:900 calc(var(--u)*2.3) var(--m);text-align:right}
 .memo small{display:block;font:700 calc(var(--u)*1.35) var(--g);opacity:.8;margin-top:.3em}
+#screen.result .go{display:flex;gap:.8em;margin-top:calc(var(--u)*1.2);visibility:hidden}
+#screen.result.done .go{visibility:visible}
+.go li{padding:.5em 1.3em;border-radius:99px;background:rgba(8,8,28,.66);font-size:calc(var(--u)*1.9)}
 .press{margin-top:calc(var(--u)*1.2);font-size:calc(var(--u)*1.8);animation:bl 1.1s infinite}
 @keyframes bl{50%{opacity:.35}}
 #screen.ending{overflow:hidden;background:rgba(20,6,30,.28)}
@@ -157,10 +166,16 @@ body.touch #btn-pause{display:block}
 @media (max-height:480px) and (orientation:landscape){          /* 項目が多いので2列にする */
   #screen.opt .list{display:grid;grid-template-columns:1fr 1fr;gap:0 1em}
   #screen.opt .list li{min-width:calc(var(--u)*40)}
+  .rbox{padding:calc(var(--u)*1.2) calc(var(--u)*3)}
+  .rbox table{border-spacing:0 .12em}
+  .rank{font-size:calc(var(--u)*4.6)}
+  .memo,#screen.result .go{margin-top:calc(var(--u)*.8)}
 }
 @media (orientation:portrait){
   :root{--u:min(1.9vw,1.2vh)}
-  #prog{top:calc(var(--u)*8)}
+  #prog{top:calc(var(--u)*13)}
+  #toasts{top:calc(var(--u)*17)}
+  .rk{right:calc(var(--u)*1.4);top:calc(var(--u)*-8.4)}
   .row{flex-wrap:wrap;justify-content:center;max-width:96vw}
   #scard{left:calc(var(--u)*2)}
   #screen.title{padding-left:calc(var(--u)*4)}
@@ -178,9 +193,8 @@ body.touch #btn-pause{display:block}
 <div id="hud">
   <div id="hearts"></div>
   <div id="prog"><span id="prog-k"></span><div><i id="prog-fill"></i></div></div>
-  <div id="score"><small>ちぢんだ寿命</small><b id="score-v">0日</b></div>
-  <div id="combo"><b id="combo-n">0</b><small>れんぞく</small><span class="bar"><i id="combo-bar"></i></span></div>
-  <div id="heat">ノリ <b id="heat-v">×1.0</b><span class="bar"><i id="heat-bar"></i></span></div>
+  <div id="score"><small>ちぢんだ寿命</small><b id="score-v">0日</b><span class="bar"><i id="goal-bar"></i></span><small id="goal-t"></small><small id="pace"></small></div>
+  <div id="combo"><small>倍率</small><b id="mul-n">×1.0</b><span class="bar"><i id="combo-bar"></i></span><em id="combo-n"></em></div>
   <div id="starbox">★ <b id="star-n">0</b><small id="star-t"></small></div>
 </div>
 <div id="pops"></div>

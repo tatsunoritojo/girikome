@@ -19,8 +19,8 @@
     sc.addEventListener('click', U.safe(e => { const m = UI.menu, k = idx(e); if (m && m.items && k >= 0) { GK.wake(); m.sel = k; mark(); decide(true); } }));
     $('btn-pause').addEventListener('click', U.safe(() => GK.pause()));
   };
-  UI.pop = (t, c, x, y) => {
-    const d = pops[pi++ % pops.length]; d.className = 'pop'; d.textContent = t; d.style.left = x.toFixed(0) + 'px'; d.style.top = y.toFixed(0) + 'px';
+  UI.pop = (t, c, x, y, sub) => {
+    const d = pops[pi++ % pops.length]; d.className = 'pop'; d.textContent = t; if (sub) { const e = document.createElement('small'); e.textContent = sub; d.appendChild(e); } d.style.left = x.toFixed(0) + 'px'; d.style.top = y.toFixed(0) + 'px';
     void d.offsetWidth; d.className = 'pop on ' + c;
   };
   UI.toast = (t, s) => {
@@ -38,8 +38,13 @@
     text('hearts', '♥'.repeat(Math.max(0, p.hp)) + '♡'.repeat(Math.max(0, p.hpMax - p.hp))); cls('hearts', 'low', p.hp === 1);
     css('prog-fill', 'width', (U.sat(p.s / GK.W.len) * 100).toFixed(1) + '%');
     text('score-v', GK.lifeText(G.score));
-    cls('combo', 'on', G.combo > 1); text('combo-n', String(G.combo)); css('combo-bar', 'width', (U.sat(G.comboT / GK.P.graze.comboTime) * 100).toFixed(0) + '%');
-    css('heat-bar', 'width', (G.heat * 100).toFixed(0) + '%'); text('heat-v', '×' + (1 + G.heat * GK.P.heat.score).toFixed(1));
+    const m = G.mult * G.rate(); cls('combo', 'on', m > 1.04); text('mul-n', '×' + m.toFixed(1)); cls('combo', 'hot', m >= 4); cls('combo', 'max', m >= 9);
+    text('combo-n', 'ギリギリ ×' + G.mult.toFixed(1) + (st.id === 'beat' ? '' : '　はやさ ×' + G.rate().toFixed(1))); css('combo-bar', 'width', (U.sat(G.comboT / GK.P.graze.comboTime) * 100).toFixed(0) + '%');
+    // 手の届く目標：つぎの評価。いちばん上まで行ったら、自己ベスト（#023）
+    const best = U.save.best[G.stage], R = st.rank, k = GK.rankOf(G.stage, G.score), top = k >= R.length - 1, a = R[k], b = top ? Math.max(best, a + 1) : R[k + 1];
+    css('goal-bar', 'width', (U.sat((G.score - a) / (b - a)) * 100).toFixed(0) + '%');
+    text('goal-t', !top ? 'つぎの「' + GK.RANKS[k + 1] + '」まで ' + GK.lifeText(b - G.score) : G.score < best ? '自己ベストまで ' + GK.lifeText(best - G.score) : '「' + GK.RANKS[k] + '」 たっせい！');
+    const q = G.pace; text('pace', q === null || q === undefined ? '' : 'ベストより ' + (q >= 0 ? '＋' : '−') + GK.lifeText(Math.abs(q))); cls('pace', 'behind', q < 0);
     text('star-n', String(G.starN));
     if (st.id === 'beat') { text('star-t', 'かなでた音 ' + G.noteN + ' / ' + GK.W.noteTotal); }
     else {                                                                  // 手の届く目標を目の前に吊るす（#023）
@@ -47,6 +52,7 @@
       text('star-t', G.stage === 4 ? '' : need > 0 ? '強化2枚まで あと' + need : '強化2枚 かくとく！');
     }
   };
+  UI.bump = () => { const e = $('mul-n'); e.className = ''; void e.offsetWidth; e.className = 'bump'; };   // ギリギリで上がった瞬間を見せる
   UI.stage = (i, st) => {
     text('prog-k', st.kanji); UI.accent(st.color);
     $('scard').innerHTML = '<span>' + (i + 1) + '</span><b>' + st.kanji + '</b><div><em>' + st.yomi + '</em><p>' + st.theme + '</p></div>';
@@ -57,12 +63,14 @@
   const HINT = {
     move: () => ['矢印キー か WASD で うごく', 'マウスで うごく', 'スティックで うごく', '画面の左がわを なぞって うごく', 'スマホを かたむけて うごく'][dev()],
     graze: () => '岩の <b>すぐそば</b>を とおれ。ちかいほど、力がたまる',
+    mult: () => '<b>ギリギリ</b>なら 一発で まんたん。<b>倍率</b>も ぐんと上がる',
     burst: () => '<b>' + btn() + '</b> を ながおしで <b>ギュッ</b>　はなして <b>パッ！</b>',
     brake: () => 'おちるほど速くなる。<b>' + btn() + '</b> の ながおしが ブレーキ',
     glass: () => 'ガラスの床！　ためて、<b>パッ</b> で つきやぶれ',
     dark: () => '<b>かすめる</b>と 光がひろがる。<b>パッ</b> なら、もっと',
     beat: () => '輪をくぐると 音がなる。<b>あなたがメロディ</b>',
     beatgem: () => '拍にあわせて <b>パッ！</b>',
+    wall: () => '<b>' + btn() + '</b> を おして はなせ！　<b>パッ</b>で つきやぶれ',
     lunge: () => '突っこんでくる！　ひきつけて <b>パッ！</b>',
     final1: () => '<b class="big">ギュッ！</b><br>' + btn() + ' を ながおし',
     final2: () => '<b class="big">はなせ！！</b>'
@@ -117,7 +125,7 @@
   UI.title = () => {
     const sv = U.save, st = GK.STAGES, first = sv.plays === 0;
     const items = [{ label: first ? 'はじめる' : sv.reached > 0 && sv.reached < 5 ? 'つづきから　' + (sv.reached + 1) + '面「' + st[sv.reached].kanji + '」' : 'はじめから', help: first ? 'すぐに とびだします' : sv.reached > 0 && sv.reached < 5 ? '前にたどりついた面から' : '1面「掠」から とびだします', act: () => GK.go(sv.reached < 5 ? sv.reached : 0) }];
-    if (sv.reached > 0) items.push({ label: 'すきな面で あそぶ', help: '行ったことのある面を えらべます', act: UI.select });
+    if (sv.reached > 0) items.push({ label: 'ハイスコアに いどむ', help: '行ったことのある面をえらんで、自己ベストを ぬりかえます', act: UI.select });
     if (!first) items.push({ label: '彗星座', help: 'できたことが、夜空の星になります（' + Object.keys(sv.ach).length + ' / ' + GK.ACH.length + '）', act: UI.ach });
     if (I.phone()) items.push(how());
     items.push({ label: '音・画面・キー', help: '音の大きさ、ゆれや点滅、操作のキーを かえられます', act: () => UI.options(UI.title) });
@@ -127,10 +135,11 @@
   UI.select = () => {
     const sv = U.save;
     UI.open({
-      cls: 'select', row: true, sel: Math.min(sv.reached, 4), head: '<h2>どの面で あそぶ？</h2>', back: UI.title,
+      cls: 'select', row: true, sel: Math.min(sv.reached, 4), head: '<h2>どの面で ハイスコアに いどむ？<small>ギリギリで とおるほど 倍率アップ、<b>パッ</b>で 速くなるほど さらにアップ。ぶつかると 半分</small></h2>', back: UI.title,
       items: GK.STAGES.map((s, i) => {
         const ok = i <= sv.reached, b = sv.best[i];
-        return { off: !ok, col: s.color, help: ok ? s.theme : 'まだ 行ったことがありません', act: () => GK.go(i), html: '<small>' + (i + 1) + '</small><b>' + (ok ? s.kanji : '？') + '</b><span>' + (ok ? s.yomi : '') + '</span><em>' + (b > 0 ? GK.RANKS[GK.rankOf(i, b)] + '<br>' + GK.lifeText(b) : '&nbsp;<br>&nbsp;') + '</em>' };
+        const k = GK.rankOf(i, b), n = s.rank[k + 1];
+        return { off: !ok, col: s.color, help: !ok ? 'まだ 行ったことがありません' : b <= 0 ? 'まだ 記録がありません' : n ? 'つぎの「' + GK.RANKS[k + 1] + '」まで あと ' + GK.lifeText(n - b) : 'いちばん上の「' + GK.RANKS[k] + '」です。自己ベストを のばそう', act: () => GK.go(i, false, true), html: '<small>' + (i + 1) + '</small><b>' + (ok ? s.kanji : '？') + '</b><span>' + (ok ? s.yomi : '') + '</span><em>' + (b > 0 ? GK.RANKS[GK.rankOf(i, b)] + '<br>' + GK.lifeText(b) : '&nbsp;<br>&nbsp;') + '</em>' };
       })
     });
   };
@@ -191,23 +200,28 @@
   };
 
   // ───────── リザルト ─────────
-  UI.result = (d, done) => {
-    const st = GK.STAGES[d.stage];
-    const row = (n, id) => '<tr><th>' + n + '</th><td id="' + id + '"></td></tr>';
+  UI.result = (d, done, again) => {
+    const st = GK.STAGES[d.stage], nx = st.rank[d.rank + 1], life = GK.lifeText;
+    const row = (n, id) => '<tr><th>' + n + '</th><td id="' + id + '"></td></tr>', ok = fn => () => { UI.menu.update = () => { }; UI.menu.items = null; fn(); };
+    const next = { label: d.stage === 4 ? 'つぎへ' : 'つぎの面へ', act: ok(done) }, retry = { label: 'もう一度 ねらう', act: ok(again) };
+    const items = d.attack ? [retry, { label: '面をえらぶ', act: ok(() => { GK.toTitle(); UI.select(); }) }, next] : [next, retry];
     const m = {
-      cls: 'result', t: 0, shown: false,
+      cls: 'result', t: 0, shown: false, sel: 0,
       update(dt, h) {
-        m.t += dt; const hit = h.act || h.pause || h.back || h.click;
-        if (!m.shown && hit) m.t = 9;
+        m.t += dt;
+        if (!m.shown && (h.act || h.pause || h.back || h.click)) m.t = 9;
         const k = 1 - Math.pow(1 - U.sat(m.t / 0.9), 3);
         const q = (id, v) => { const e = $(id); if (e) e.textContent = v; };
-        q('r1', GK.lifeText(d.score * k)); q('r2', Math.floor(d.stars * k) + ' / ' + d.starTotal); q('r3', Math.floor(d.just * k) + ' 回'); q('r4', String(Math.floor(d.combo * k))); q('r5', d.hits === 0 ? 'むきず！' : d.hits + ' 回');
-        if (!m.shown && m.t > 1.0) { m.shown = true; const r = $('screen').querySelector('.rank'); if (r) r.classList.add('on'); A.sfx.smash(true); if (d.rank >= 2) A.sfx.cheer(1.4); if (GK.onRank) GK.onRank(); m.t = 1; return; }
-        if (m.shown && m.t > 1.25 && hit) { A.sfx.ui('ok'); m.update = () => { }; done(); }
+        q('r1', life(d.score * k)); q('r2', life(d.risk * k) + '（' + Math.floor(d.just * k) + '回）'); q('r3', '×' + (1 + (d.mul - 1) * k).toFixed(1)); q('r4', Math.floor(d.stars * k) + ' / ' + d.starTotal); q('r5', d.hits === 0 ? 'むきず！' : d.hits + ' 回');
+        if (!m.shown) { if (m.t > 1.0) { m.shown = true; m.t = 1; m.items = items; $('screen').classList.add('done'); $('screen').querySelector('.rank').classList.add('on'); mark(); A.sfx.smash(true); if (d.rank >= 2) A.sfx.cheer(1.4); if (GK.onRank) GK.onRank(); } return; }
+        const v = h.left || h.up ? -1 : h.right || h.down ? 1 : 0; if (v) { m.sel = (m.sel + v + items.length) % items.length; mark(); A.sfx.ui('move'); }
+        if (m.t > 1.25 && h.act && !h.click) decide();
       }
     };
     UI.menu = m; const s = $('screen'); s.className = 'on result';
-    s.innerHTML = '<div class="rbox"><div class="rk">' + st.kanji + '</div><table>' + row('ちぢんだ寿命', 'r1') + row('星', 'r2') + row('ギリギリ', 'r3') + row('最大コンボ', 'r4') + row('ぶつかった', 'r5') + '</table><div class="rank" data-r="' + d.rank + '">' + GK.RANKS[d.rank] + (d.best ? '<small>自己ベスト！</small>' : '') + '</div></div><p class="memo">' + esc(st.memo) + '<small>' + esc(st.ref) + '</small></p><p class="press">おして つぎへ</p>';
+    s.innerHTML = '<div class="rbox"><div class="rk">' + st.kanji + '</div><table>' + row('ちぢんだ寿命', 'r1') + row('ギリギリの かせぎ', 'r2') + row('さいこう倍率', 'r3') + row('星', 'r4') + row('ぶつかった', 'r5') + '</table><div class="rank" data-r="' + d.rank + '">' + GK.RANKS[d.rank]
+      + '<small>' + (d.best ? '自己ベスト こうしん！　＋' + life(d.score - d.old) : d.old > 0 ? '自己ベスト ' + life(d.old) + ' まで あと ' + life(d.old - d.score) : 'はじめての 記録！') + (nx ? '<br>つぎの「' + GK.RANKS[d.rank + 1] + '」まで あと ' + life(nx - d.score) : '') + '</small></div></div><p class="memo">' + esc(st.memo) + '<small>' + esc(st.ref) + '</small></p><ul class="go">'
+      + items.map((q, i) => '<li data-ui data-i="' + i + '">' + q.label + '</li>').join('') + '</ul>';
     I.release();
   };
   // ごほうび：3枚から選ぶ。選べることがゲーム性になる（#009）
@@ -225,7 +239,7 @@
 
   // ───────── デバッグ（F2）：動かしながら数値を変える（#046 #193） ─────────
   let dbg = false, note = '';
-  const DB = P => [['当たり判定', P.player, 'hitR', 0.1, 1.2], ['4面 かすり許容', P.beat, 'slack', 0, 1.2], ['音:星', P.se, 'star', 0, 0.3], ['追従の固さ', P.player, 'follow', 4, 26], ['ためる速さ', P.hold, 'rate', 0.1, 1.5], ['ため中の速度倍率', P.hold, 'speedMul', 0.3, 1], ['突進の加速', P.burst, 'speedAdd', 10, 120], ['突進の広さ', P.burst, 'reach', 0.5, 5], ['停止:くだく', P.stop, 'smash', 0, 0.3], ['停止:被弾', P.stop, 'damage', 0, 0.5], ['カメラ距離', P.cam, 'back', 6, 22], ['カメラ追従X', P.cam, 'stickX', 0, 1], ['視野角', P.cam, 'fov', 40, 95], ['ノリの加速', P.heat, 'speed', 0, 0.8]];
+  const DB = P => [['当たり判定', P.player, 'hitR', 0.1, 1.2], ['4面 かすり許容', P.beat, 'slack', 0, 1.2], ['音:星', P.se, 'star', 0, 0.3], ['追従の固さ', P.player, 'follow', 4, 26], ['ためる速さ', P.hold, 'rate', 0.1, 1.5], ['ため中の速度倍率', P.hold, 'speedMul', 0.3, 1], ['突進の加速', P.burst, 'speedAdd', 10, 120], ['突進の広さ', P.burst, 'reach', 0.5, 5], ['停止:くだく', P.stop, 'smash', 0, 0.3], ['停止:被弾', P.stop, 'damage', 0, 0.5], ['カメラ距離', P.cam, 'back', 6, 22], ['カメラ追従X', P.cam, 'stickX', 0, 1], ['視野角', P.cam, 'fov', 40, 95], ['はやさの幅', P.heat, 'speed', 0, 1.5], ['パッで上がる速さ', P.heat, 'burst', 0, 0.6], ['ギリギリの倍率', P.mult.up, 2, 0, 2]];
   UI.debug = () => {
     dbg = !dbg; const d = $('debug'); d.className = dbg ? 'on' : ''; if (!dbg) return;
     d.innerHTML = '<b>調整</b> 1〜5:面 / 0:つぎの地点 / 9:無敵 / 8:自動チェック / 7:曲の聞きくらべ<div id="dinfo"></div>'; d.setAttribute('data-ui', '');
