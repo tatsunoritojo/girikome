@@ -33,7 +33,7 @@
   };
   F.smash = (x, y, s, col, big, v) => {
     const k = big ? 1.7 : 1;
-    emit(x, y, s, 0, 0, v, 0.11, 3 * k, 6 * k, WHITE, 2.4, 0.3, 0, 0, 0, 0);                    // 閃光
+    emit(x, y, s, 0, 0, v, 0.11, 2 * k, 4 * k, WHITE, 0.9, 0.3, 0, 0, 0, 0);                    // 閃光
     F.ring(x, y, s, v * 0.9, 5.2 * k * k, col, big ? 0.5 : 0.32);
     for (let i = 0; i < (big ? 46 : 20); i++) {                                               // 火花
       const a = R(0, TAU), q = R(8, 34) * k;
@@ -48,18 +48,18 @@
       const q = R(3, 14 + tier * 6), t = R(-9, 9);
       emit(x + nx * 0.9, y + ny * 0.9, s + R(-0.5, 0.8), -nx * q * 0.4 - ny * t, -ny * q * 0.4 + nx * t, v * R(0.15, 0.6), R(0.16, 0.42), R(0.05, 0.11) + tier * 0.02, 0.01, i % 2 ? c : WHITE, 2.8, 0, 1, 1, 10, 0.03);
     }
-    if (tier === 2) { emit(x + nx, y + ny, s, 0, 0, v, 0.13, 1.6, 3.2, c, 1.6, 0, 0, 0, 0, 0); emit(x, y, s, 0, 0, v, 0.28, 0.8, 3.8, c, 1.1, 0, 3, 0, 0, 0); }
+    if (tier === 2) { emit(x + nx, y + ny, s, 0, 0, v, 0.13, 1, 2, c, 0.7, 0, 0, 0, 0, 0); }   // 自機を囲む輪は、当たり判定に見えるので出さない
   };
   F.hurt = (x, y, s, v) => {
-    emit(x, y, s, 0, 0, v * 0.6, 0.16, 3, 7, WHITE, 2, 0.6, 0, 0, 0, 0);
+    emit(x, y, s, 0, 0, v * 0.6, 0.16, 2, 5, WHITE, 0.9, 0.6, 0, 0, 0, 0);
     F.ring(x, y, s, v * 0.6, 7, [1, 0.25, 0.2], 0.42);
     for (let i = 0; i < 26; i++) { const a = R(0, TAU), q = R(6, 26); emit(x, y, s, Math.cos(a) * q, Math.sin(a) * q, v * R(0.2, 0.9), R(0.3, 0.7), R(0.09, 0.2), 0.02, i % 2 ? [1, 0.35, 0.2] : [1, 0.85, 0.5], 2.2, 0, 1, 2, 18, 0.03); }
     for (let i = 0; i < 8; i++) emit(x, y, s, R(-6, 6), R(-4, 7), v * R(0.3, 0.7), R(0.5, 0.9), 0.8, 2.6, INK, 1.5, 0.5, 2, 2, -2, 0);
   };
   F.burst = (x, y, s, p, col, v) => {
     F.ring(x, y, s, v * 0.5, 5 + p * 6, col, 0.4);
-    emit(x, y, s, 0, 0, v, 0.14, 2.5, 5 + 4 * p, WHITE, 1.4, 0, 0, 0, 0, 0);
-    for (let i = 0; i < 16 + 20 * p; i++) { const a = R(0, TAU), q = R(5, 17); emit(x + Math.cos(a), y + Math.sin(a), s, Math.cos(a) * q, Math.sin(a) * q, v * R(-0.1, 0.5), R(0.25, 0.55), R(0.06, 0.14), 0.01, i % 2 ? col : WHITE, 2.4, 0, 1, 1.5, 0, 0.035); }
+    emit(x, y, s, 0, 0, v, 0.14, 1.6, 3 + 2 * p, WHITE, 0.45, 0, 0, 0, 0, 0);
+    for (let i = 0; i < 16 + 20 * p; i++) { const a = R(0, TAU), q = R(5, 17); emit(x + Math.cos(a), y + Math.sin(a), s, Math.cos(a) * q, Math.sin(a) * q, v * R(-0.1, 0.5), R(0.25, 0.55), R(0.06, 0.14), 0.01, i % 2 ? col : WHITE, 1.2, 0, 1, 1.5, 0, 0.02); }
   };
   F.spray = (x, s, v, k) => {                                                                  // 水面のしぶき
     for (let i = 0; i < 2; i++) {
@@ -80,14 +80,14 @@
   // 速さの線。画面中央＝自機のまわりは空けて、隠さない（#035）
   F.lines = (G, amount) => {
     const c = G.lineCol || WHITE;
-    if (Math.random() < amount) { const a = R(0, TAU), d = R(7, 17), p = emit(G.p.x * 0.6 + Math.cos(a) * d * 1.3, G.p.y * 0.6 + Math.sin(a) * d * 0.85, G.p.s + R(70, 130), 0, 0, -1, 2, 0.035, 0.05, c, 0.55, 0, 6, 0, 0, 0); p.st = R(5, 14); if (F.water && p.y < 0.3) p.y = R(1, 9); }
+    if (Math.random() < amount) { const a = R(0, TAU), d = R(7, 17), p = emit(G.p.x * 0.6 + Math.cos(a) * d * 1.3, G.p.y * 0.6 + Math.sin(a) * d * 0.85, G.p.s + R(70, 130), 0, 0, -1, 2, 0.022, 0.03, c, 0.09, 0, 6, 0, 0, 0); p.st = R(5, 14); if (F.water && p.y < 0.3) p.y = R(1, 9); }
   };
 
   // ───────── 画面振動：大中小で揺れ方そのものを変える（#103） ─────────
   const quake = [];
   F.shake = k => { quake.push({ k, t: 0, d: [0.17, 0.32, 0.75][k], a: [0.15, 0.36, 0.85][k], p: R(0, 99) }); if (quake.length > 6) quake.shift(); };
-  F.flash = (v, col) => { const w = U.save.opt.flash ? 1 : 0.22; if (v * w > F.flashV) { F.flashV = v * w; F.flashC = col || WHITE; } };
-  F.negative = v => { F.inv = Math.max(F.inv, U.save.opt.flash ? v : v * 0.15); };
+  F.flash = (v, col) => { const w = U.save.opt.flash ? 0.45 : 0.12; if (v * w > F.flashV) { F.flashV = v * w; F.flashC = col || WHITE; } };
+  F.negative = v => { F.inv = Math.max(F.inv, U.save.opt.flash ? v * 0.6 : v * 0.1); };
 
   F.clear = () => { n = 0; sh.length = 0; quake.length = 0; F.flashV = 0; F.inv = 0; H.length = 0; };
   F.update = (dt, G) => {
@@ -125,7 +125,7 @@
     if (!H.length || Math.abs(p.s - H[0].s) > 12) H.length = 0;
     if (!H.length || p.s - H[0].s > gap || G.freeTail) H.unshift({ x: p.x, y: p.y, s: p.s, a: G.t * 7 });
     while (H.length > NR || (H.length && p.s - H[H.length - 1].s > len)) H.pop();
-    const w0 = 0.4 + 0.35 * G.heat + (p.burst > 0 ? 0.4 : 0), c = F.tailCol, on = G.showComet ? 1 : 0, kk = 0.8 + 0.7 * G.heat + (p.burst > 0 ? 0.8 : 0);
+    const w0 = 0.4 + 0.35 * G.heat + (p.burst > 0 ? 0.4 : 0), c = F.tailCol, on = G.showComet ? 1 : 0, kk = 0.45 + 0.25 * G.heat + (p.burst > 0 ? 0.3 : 0);
     ribs.forEach((rb, q) => {
       let o = 0, m = 0; const a = rb.a;
       for (let i = -1; i < H.length && m < NR; i++) {

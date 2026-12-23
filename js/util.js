@@ -90,6 +90,7 @@ window.GK = window.GK || {};
   const DEF = {
     reached: 0, cleared: 0, best: [0, 0, 0, 0, 0], split: [], rule: 2, ach: {}, total: 0, plays: 0,
     opt: { shake: 2, flash: 1, bgm: 7, se: 8, invert: 0, quality: 0, assist: 0, gyro: 0, tilt: 1 },
+    land: [], ring: [], learn: 0, skin: 0,                                  // 面ごとに、取った星・くだいた宝石を '0101…' で残す。learn：宝石のこわし方を覚えたか
     pick: {},                                                               // 曲の聞きくらべで選んだ番号（面の名前 → 番号）
     binds: null, padAct: null
   };
@@ -104,6 +105,7 @@ window.GK = window.GK || {};
         if (!Array.isArray(U.save.split)) U.save.split = [];
         if (!j.rule) { U.save.best1 = U.save.best; U.moved = U.save.best.some(v => v > 0); U.save.best = [0, 0, 0, 0, 0]; U.save.rule = 2; }   // 点の数え方が変わった。前の記録は best1 に残す
         if (!U.save.ach || typeof U.save.ach !== 'object') U.save.ach = {};
+        for (const k of ['land', 'ring']) if (!Array.isArray(U.save[k])) U.save[k] = [];
         if (!U.save.pick || typeof U.save.pick !== 'object') U.save.pick = {};
       }
     } catch (e) { /* 保存できない環境でも遊べるようにする */ }
