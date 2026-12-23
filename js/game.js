@@ -5,7 +5,7 @@
   const { clamp, lerp, damp, smooth, sat } = U, TAU = U.TAU;
   const newMods = () => ({ graze: 1, rate: 1, reach: 1, dur: 1, hp: 0, magnet: 1, follow: 1, keep: 0 });
   const G = GK.G = {
-    mode: 'boot', view: 'title', t: 0, stage: 0, st: ST[0], song: 0, beat: 0, pulse: 0, stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, score: 0, total: 0, starN: 0, noteN: 0,
+    mode: 'boot', view: 'title', t: 0, stage: 0, st: ST[0], song: 0, beat: 0, pulse: 0, stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, mult: 1, maxMul: 1, risk: 0, split: [], score: 0, total: 0, starN: 0, noteN: 0,
     mods: newMods(), cards: [], waves: [], off: 0, calm: 1, showComet: true, white: 0, dim: 0, whaleHit: 0, jump: null, eye: null, glyph: null, finale: null, final: null, lineCol: [1, 1, 1],
     p: { x: 0, y: 6, s: 0, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, burstMax: 1, power: 0, charge: 0, hold: false, full: false, tx: 0, ty: 6, spin: 0, spinV: 0, wob: 0, fall: 50, wet: 0, hurtT: 0 },
     cam: { x: 0, y: 6, tx: 0, ty: 6, back: 11.5, fov: 64, roll: 0, mix: 1, last: 'title' }
@@ -14,10 +14,16 @@
   const p = G.p, TAIL0 = [1.7, 0.85, 0.3];
 
   // ───────── 小物 ─────────
-  const pop = (t, c, dx, dy) => { const q = X.project(p.x + (dx || 0), p.y + 1.7 + (dy || 0), 0); if (q) UI.pop(t, c, clamp(q[0], 70, X.W - 70), clamp(q[1], 60, X.H - 70)); };
+  const pop = (t, c, dx, dy, sub) => { const q = X.project(p.x + (dx || 0), p.y + 1.7 + (dy || 0), 0); if (q) UI.pop(t, c, clamp(q[0], 70, X.W - 70), clamp(q[1], 60, X.H - 70), sub); };
   const ach = id => { if (U.save.ach[id]) return; U.save.ach[id] = 1; U.store(); const a = GK.ACH.find(q => q.id === id); if (a) { UI.toast('★ ' + a.name, '彗星座に 星がともった'); S.heart(); } };
-  const mul = () => (1 + Math.min(G.combo, 40) * 0.05) * (1 + G.heat * P.heat.score);
-  const gain = d => { G.score += d * mul(); };
+  // はやさ 0〜1。落は落ちる速さそのもの。拍は曲に合わせて進むので、変えられない
+  const fast = () => G.st.id === 'beat' ? 0 : G.st.gravity ? sat((p.fall - G.st.speed) / (G.st.vmax - G.st.speed)) : G.heat;
+  G.rate = () => 1 + fast() * P.heat.score;
+  const gain = d => { const v = d * G.mult * G.rate(); G.score += v; return v; };
+  const raise = v => {                                                    // 倍率を上げる。節目ではほめる（#095）
+    const a = G.mult, b = G.mult = Math.min(P.mult.max, a + v); if (b > G.maxMul) G.maxMul = b;
+    for (const k of [5, 10]) if (a < k && b >= k) { pop('倍率 ×' + k + '！', 'full', 0, 1.4); S.cheer(k / 10); }
+  };
   const combo = n => { G.combo += n; G.comboT = P.graze.comboTime; if (G.combo > G.maxCombo) G.maxCombo = G.combo; if (G.combo >= 40) ach('combo40'); };
   const heat = v => { G.heat = sat(G.heat + v); };
   const charge = v => { p.charge = Math.min(1, p.charge + v); };
@@ -44,10 +50,21 @@
     const q = area(), g = I.gyro; I.grab = false; I.ox = I.mx - p.tx / q.bx / 1.55; I.oy = I.my - (p.ty - q.mid) / q.hy / 1.5 * q.inv;
     if (g.on) { const r = I.gyroRead(); g.x = r[0]; g.y = r[1]; g.ox = p.tx / q.bx - g.x; g.oy = (p.ty - q.mid) / q.hy - g.y * q.inv; }
   };
+  // 自動チェックの「攻める人」：すぐ先の障害物へ、ギリギリの近さまで寄る
+  function closeIn() {
+    const c = W.at(p.s + p.v * 0.16), [lo, hi] = W.range(p.s, p.s + p.v * 0.5 + 4), os = [];
+    for (let k = lo; k < hi; k++) { const o = W.objs[k]; if ((o.t === 'solid' || o.t === 'break') && !o.dead && !o.done && o.s > p.s - 1) os.push(o); }
+    let best = 1e9, x = c[0], y = c[1];
+    for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+      const a = c[0] + i * 0.6, b = c[1] + j * 0.6; let m = 9; for (const o of os) m = Math.min(m, W.dist(o, a, b, o.s) - P.player.hitR);
+      const v = (m < 0.3 ? 20 : 0) + Math.abs(m - 0.5) + Math.hypot(a - p.x, b - p.y) * 0.15 + Math.hypot(i, j) * 0.05; if (v < best) { best = v; x = a; y = b; }
+    }
+    return [x, y];
+  }
   function aim(dt) {
     const { bx, y0, y1, mid, hy, inv } = area();
     if (G.bot) {                                                          // 自動チェック中：進路をなぞる。err はわざと入れるずれ
-      const q = W.at(p.s + p.v * 0.16), e = G.bot.err;
+      const q = G.bot.near ? closeIn() : W.at(p.s + p.v * 0.16), e = G.bot.err;
       p.tx = clamp(q[0] + (Math.sin(G.t * 2.3) + Math.sin(G.t * 5.1 + 1) * 0.5) * e, -bx, bx); p.ty = clamp(q[1] + Math.sin(G.t * 1.9 + 2) * e, y0, y1);
       return;
     }
@@ -91,6 +108,8 @@
   }
   const dropHold = () => { if (p.hold) { p.hold = false; S.chargeOff(); A.squeeze(false); } };
   function button(h) {
+    if (!G.finale && p.burst <= 0 && G.wallD < p.v * P.wall.near + 8) charge(P.wall.fill * h);
+    if (p.hold) heat(-P.heat.hold * h); else heat(-P.heat.fade * h);
     if (p.inv > 0) p.inv -= h;
     if (p.burst > 0) p.burst -= h;
     if (I.hold && !p.hold && p.burst <= 0) { p.hold = true; p.full = p.charge >= 1; S.chargeOn(); }
@@ -105,7 +124,7 @@
   function burst() {
     let c = p.charge;
     if (G.st.id === 'beat' && Math.abs(G.beat - Math.round(G.beat)) < 0.17) { c = Math.min(1, c + 0.25); gain(6); pop('ノッた！', 'full', 0, 0.8); }
-    p.power = c; p.burstMax = p.burst = G.finale ? 3 : lerp(P.burst.dur0, P.burst.dur1, c) * G.mods.dur; p.charge = 0; p.full = false;
+    heat(P.heat.burst * c); p.power = c; p.burstMax = p.burst = G.finale ? 3 : lerp(P.burst.dur0, P.burst.dur1, c) * G.mods.dur; p.charge = 0; p.full = false;
     p.inv = Math.max(p.inv, p.burst + 0.22); p.spinV = 20 + 12 * c;
     if (G.st.id !== 'beat') p.v += P.burst.speedAdd * (0.4 + 0.4 * c);
     S.burst(c); A.duck(0.7, 0.2); F.burst(p.x, p.y, p.s, c, F.tailCol, p.v); F.shake(c > 0.7 ? 1 : 0); I.rumble(0.5, 0.7, 170);
@@ -115,10 +134,12 @@
   // ───────── 判定の結果 ─────────
   function graze(o, d) {                                                  // 近いほど得（#006 #191）
     const g = P.graze, k = G.mods.graze, t = d < g.dist[2] * k ? 2 : d < g.dist[1] * k ? 1 : 0, nx = o.nx || 0, ny = o.ny || 0, thin = d < 0;   // thin：触れて見えたのに、通れた
-    combo(1); G.grz++; charge(g.gain[t] * (p.hold ? P.hold.grazeMul : 1)); gain(g.days[t] * (thin ? 1.5 : 1)); heat(P.heat.graze[t]);
+    if (t === 2 && !p.hold && p.charge < 1) S.full();
+    combo(1); G.grz++; charge(g.gain[t] * (p.hold ? P.hold.grazeMul : 1)); heat(P.heat.graze[t]);
+    raise(thin ? P.mult.thin : P.mult.up[t]); const got = gain(g.days[t] * (thin ? 1.5 : 1)); if (t === 2) { G.risk += got; UI.bump(); }
     S.graze(t, G.combo); F.graze(p.x, p.y, p.s, nx, ny, t, p.v);
     if (t === 2) { G.just++; G.justRun++; stop(P.stop.just); F.shake(thin ? 1 : 0); I.rumble(0.2, 0.5, 60); if (G.justRun >= 5) ach('just5'); } else G.justRun = 0;
-    if (t) pop(thin ? 'かみひとえ！' : t === 2 ? 'ギリギリ！' : 'ギリ', t === 2 ? 'just' : 'near', nx * 2.4, ny * 2 - 1);
+    if (t) pop(thin ? 'かみひとえ！' : t === 2 ? 'ギリギリ！' : 'ギリ', t === 2 ? 'just' : 'near', nx * 2.4, ny * 2 - 1, t === 2 ? '＋' + GK.lifeText(got) : '');
     if (G.stage === 2 || inside()) { V.wave(p.x, p.y, p.s, 0.5 + 0.35 * t, 22 + 9 * t, inside() ? 1 : 0); S.wave(false); }
     const n = G.combo; if (n === 10 || n === 25 || n === 50 || n % 100 === 0) { pop(n + ' れんぞく！', 'full', 0, 1.2); S.cheer(0.6); }
   }
@@ -137,12 +158,20 @@
   }
   function hurt(o) {
     if (G.god) { p.inv = 0.5; return; }
-    p.hp--; G.hits++; G.combo = Math.floor(G.combo * G.mods.keep); G.justRun = 0; heat(P.heat.damage); dropHold(); p.burst = 0; p.charge *= 0.5; p.full = false;
+    p.hp--; G.hits++; G.combo = 0; G.mult = 1 + (G.mult - 1) * (1 - (1 - P.mult.hit) * (1 - G.mods.keep)); G.justRun = 0; heat(P.heat.damage); dropHold(); p.burst = 0; p.charge *= 0.5; p.full = false;
     p.inv = P.player.invDamage; p.hurtT = 0.3; p.wob = 0.5; if (G.st.id !== 'beat') p.v *= 0.4; p.fall = Math.max(G.st.vbrake || 0, p.fall * 0.62);
     p.vx -= (o.nx || 0) * 24; p.vy -= (o.ny || 0) * 24;
     stop(P.stop.damage); S.hurt(); F.hurt(p.x, p.y, p.s, p.v); F.shake(2); F.negative(1); F.flash(0.3, [1, 0.22, 0.18]); I.rumble(1, 1, 260);
     if (p.hp <= 0) { G.mode = 'dead'; G.deadT = P.retry.wait; G.showComet = false; S.down(); F.smash(p.x, p.y, p.s, [1, 0.75, 0.35], true, 14); }
   }
+  // 大きな壁に「パッ」なしで当たったとき。ハートは減らさず、倍率と速さを失う
+  function bonk(o) {
+    o.done = o.dead = true; p.inv = Math.max(p.inv, 1); if (G.god) return;
+    G.hits++; G.combo = 0; G.justRun = 0; G.mult = 1 + (G.mult - 1) * (1 - (1 - P.mult.hit) * (1 - G.mods.keep)); heat(P.heat.damage); p.v *= 0.3; p.fall = Math.max(G.st.vbrake || 0, p.fall * 0.5); p.wob = 0.5;
+    stop(P.stop.damage); S.smash(true); S.hurt(); F.shake(2); F.flash(0.3); for (let i = 0; i < 14; i++) F.shards(p.x + U.R(-5, 5), p.y + U.R(-4, 4), o.s, 2, o.core ? W.C.core : W.C.gem, 1.6, 16, p.v); I.rumble(1, 0.6, 220);
+    pop('ゴツン… 倍率ダウン', 'low');
+  }
+  const wallAhead = () => { let d = 1e9; for (const o of G.walls) if (!o.dead && !o.done) { const z = (o.bs || o.s) - p.s; if (z > -2 && z < d) d = z; } return d; };
   const nearest = o => {                                                  // 障害物のある向き
     const e = 0.05, a = W.dist(o, p.x - e, p.y, p.s) - W.dist(o, p.x + e, p.y, p.s), b = W.dist(o, p.x, p.y - e, p.s) - W.dist(o, p.x, p.y + e, p.s), l = Math.hypot(a, b);
     if (l > 1e-6) { o.nx = a / l; o.ny = b / l; }
@@ -169,8 +198,9 @@
       if (d < (o.soft ? -P.beat.slack : 0)) {                               // 4面のバーは、かすっただけなら当たりにしない（下の graze で「かみひとえ！」になる）
         const brk = o.t === 'break';
         if (p.burst > 0) { o.done = true; p.burst = 0; p.inv = Math.max(p.inv, 0.7); stop(0.05); S.smash(false); F.graze(p.x, p.y, p.s, o.nx || 0, o.ny || 0, 2, p.v); F.shake(1); pop('ゴツン', 'low'); }   // 岩は割れない。1回だけ守られる
+        else if (o.big || o.lunge) bonk(o);
         else if (p.inv > 0) { o.done = true; if (brk) { o.dead = true; F.shards(o.x, o.y, o.s, 6, W.C.gem, 1, 14, p.v); } }
-        else { o.done = true; if (brk) { o.dead = true; F.shards(o.big ? p.x : o.x, o.big ? p.y : o.y, o.s, 14, W.C.gem, 1.3, 16, p.v); } hurt(o); }
+        else { o.done = true; if (brk) { o.dead = true; F.shards(o.big ? p.x : o.x, o.big ? p.y : o.y, o.s, 14, W.C.gem, 1.3, 16, p.v); } hurt(o); if (brk && G.mode === 'play') { p.charge = 1; p.full = true; S.full(); } }   // 宝石にぶつかったら満タン。つぎは割って進める
         if (G.stop > 0 || G.mode !== 'play') return;
         continue;
       }
@@ -178,7 +208,7 @@
     }
   }
   function takeStar(o) {
-    o.dead = true; G.starRun = G.t - (G.starT || 0) < 0.7 ? G.starRun + 1 : 0; G.starT = G.t; S.star(G.starRun); gain(P.starDays); F.sparkle(o.x, o.y, o.s, [1, 0.8, 0.3], 4, p.v);
+    o.dead = true; G.starRun = G.t - (G.starT || 0) < 0.7 ? G.starRun + 1 : 0; G.starT = G.t; S.star(G.starRun); G.score += P.starDays; F.sparkle(o.x, o.y, o.s, [1, 0.8, 0.3], 4, p.v);
     if (o.got) return; o.got = true; G.starN++;
     if (G.starN % P.heartEvery === 0) { if (p.hp < p.hpMax) { p.hp++; S.heart(); pop('ハート ＋1', 'heart'); } else gain(8); }
     if (G.stage !== 3 && G.stage !== 4 && G.starN === Math.ceil(W.starTotal * P.cardStars)) { pop('強化 2枚！', 'full', 0, 1); S.cheer(0.8); }
@@ -204,11 +234,23 @@
     if (G.stage === 2 && b % 4 === 0) V.wave(p.x, p.y, p.s, 0.5, 30, 0);          // 何もしなくても、ときどき少しだけ見える
     if (inside() && b % 2 === 0) { V.wave(0, 0, Math.min(4330, p.s + 170), 1.0, 60, 1); S.thump(G.finale ? 0.9 : 0.4); if (G.finale) F.shake(0); }
   }
+  // ハイスコアの目あて：自己ベストのときの点の伸びと比べる。評価が上がった・ベストをこえた瞬間も知らせる（#023 #095）
+  const SP = 20;
+  function pace() {
+    const i = G.stage, u = sat(p.s / W.len) * SP, k = Math.floor(u), old = U.save.split[i], best = U.save.best[i];
+    if (k !== G.spK) { G.spK = k; G.split[k] = Math.floor(G.score); }
+    G.pace = best > 0 && old ? G.score - lerp(old[k], old[Math.min(SP, k + 1)], u - k) : null;
+    const rk = GK.rankOf(i, G.score);
+    if (rk > G.rk) { G.rk = rk; UI.toast('「' + GK.RANKS[rk] + '」に とうたつ', ''); S.cheer(0.5); }
+    if (best > 0 && !G.over && G.score > best) { G.over = true; UI.toast('★ 自己ベストを こえた！', 'ここから先は 新記録'); S.cheer(1); }
+  }
   function progress(dt) {
     const st = G.st, b = Math.floor(G.beat); if (b !== G.lastBeat) { G.lastBeat = b; onBeat(b); }
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) { G.combo = 0; G.justRun = 0; } }
+    else G.mult = Math.max(1, G.mult - P.mult.fade * dt);
+    pace();
     while (G.cp + 1 < W.cps.length && p.s >= W.cps[G.cp + 1].s) {
-      G.cp++; const c = W.cps[G.cp]; c.score = G.score; c.noteN = G.noteN; c.fall = p.fall; if (p.hp < p.hpMax) p.hp++; S.check(); pop('ここから！', 'heart', 0, 1);
+      G.cp++; const c = W.cps[G.cp]; c.score = G.score; c.risk = G.risk; c.noteN = G.noteN; c.fall = p.fall; if (p.hp < p.hpMax) p.hp++; S.check(); pop('ここから！', 'heart', 0, 1);
     }
     for (const e of W.evs) if (!e.done && p.s >= e.s) { e.done = true; EV[e.id](); }
     if (st.water) {                                                       // 水面すれすれも「ギリ」
@@ -223,18 +265,19 @@
     }
     if (G.stage === 4 && p.s > 240 && p.s < 1400 && p.y > 7.7) { G.belly += dt; if (G.belly > 0.9) ach('whale'); } else G.belly = 0;
     A.level = G.stage === 2 ? 1 : G.stage === 3 ? (G.beat < 32 ? 1 : 2) : G.finale ? 0 : G.heat > 0.6 ? 3 : 2;
-    let hid = null;
+    let hid = null; G.wallD = wallAhead();
     if (G.finale) hid = p.burst > 0 ? null : p.hold && p.charge > 0.55 ? 'final2' : 'final1';
     else if (!U.save.best[G.stage]) for (const q of W.hints) if (p.s >= q.s && p.s < q.e) hid = q.text;
     if ((hid === 'graze' && G.grz > 3) || (hid === 'burst' && G.smashN > 0)) hid = null;
+    if (!hid && !G.finale && G.wallD < p.v * P.wall.near + 8 && p.burst <= 0) hid = 'wall';   // 壁の前では、何度目でも必ず知らせる
     UI.hint(hid);
   }
   function respawn() {                                                    // 冷める前に操作を返す（#116）
     const c = W.cps[G.cp], st = G.st, q = W.at(c.s + 24); c.miss = (c.miss || 0) + 1;
-    G.mode = 'play'; G.showComet = true; G.score = c.score || 0; G.noteN = c.noteN || 0; G.combo = 0; G.comboT = 0; G.heat *= 0.5; G.eye = null; G.jump = null; G.finale = null; G.waves.length = 0; G.stop = 0;
-    Object.assign(p, { s: c.s, x: q[0], y: q[1], tx: q[0], ty: q[1], vx: 0, vy: 0, v: st.speed, fall: Math.min(st.speed + 12, c.fall || st.speed), burst: 0, charge: 0.3, full: false, hold: false, inv: P.player.invRespawn, hurtT: 0, wet: 0, spin: 0, spinV: 9 });
+    G.mode = 'play'; G.showComet = true; G.score = c.score || 0; G.risk = c.risk || 0; G.noteN = c.noteN || 0; G.combo = 0; G.comboT = 0; G.mult = 1; G.spK = -1; G.heat *= 0.5; G.eye = null; G.jump = null; G.finale = null; G.waves.length = 0; G.stop = 0;
+    Object.assign(p, { s: c.s, x: q[0], y: q[1], tx: q[0], ty: q[1], vx: 0, vy: 0, v: st.speed, fall: Math.min(st.speed + 12, c.fall || st.speed), burst: 0, charge: 1, full: true, hold: false, inv: P.player.invRespawn, hurtT: 0, wet: 0, spin: 0, spinV: 9 });
     p.hp = p.hpMax;
-    if (c.miss >= P.retry.assistAfter) { p.hp++; pop('星のおまもり', 'heart', 0, 1.4); }   // 何も聞かずに、そっと助ける（#211）
+    if (c.miss >= P.retry.assistAfter) { p.hp += Math.min(9, c.miss - P.retry.assistAfter + 1); pop('星のおまもり', 'heart', 0, 1.4); }   // 何も聞かずに、そっと助ける。つづくほど手厚くして、必ず先へ進めるようにする（#211）
     if (st.id === 'beat') { music('beat', { bar: c.bar, delay: 0.05 }); p.s = (G.beat + 8) * st.perBeat; }
     W.rewind(c.s); F.cutTail(); V.snap(); anchor(); F.flash(0.35, [0.02, 0.02, 0.05]); S.check();
   }
@@ -257,13 +300,13 @@
     if (p.s >= W.len && G.stage !== 4) clear();
   }
   function record() {
-    const i = G.stage, rk = GK.rankOf(i, G.score), best = G.score > U.save.best[i] && U.save.best[i] > 0, sv = U.save;
-    if (G.score > sv.best[i]) sv.best[i] = Math.max(1, Math.floor(G.score));
+    const i = G.stage, rk = GK.rankOf(i, G.score), sv = U.save, old = sv.best[i], best = G.score > old && old > 0;
+    if (G.score > old) { sv.best[i] = Math.max(1, Math.floor(G.score)); G.split[SP] = sv.best[i]; for (let k = 0; k <= SP; k++) if (G.split[k] === undefined) G.split[k] = k ? G.split[k - 1] : 0; sv.split[i] = G.split.slice(0, SP + 1); }
     if (sv.reached < 5) sv.reached = Math.max(sv.reached, i + 1); if (i === 4) sv.cleared++;
     ach('c' + i); if (!G.hits) ach('nohit'); if (G.smashN >= 40) ach('smash'); if (G.starN >= W.starTotal * 0.9) ach('stars'); if (i === 3 && G.noteN >= W.noteTotal * 0.9) ach('melody'); if (rk >= 4) ach('fujimi');
     G.total += G.score; U.store();
     G.picks = G.stage === 3 ? (G.noteN >= W.noteTotal * P.cardStars ? 2 : 1) : G.starN >= Math.ceil(W.starTotal * P.cardStars) ? 2 : 1;
-    G.res = { stage: i, score: G.score, stars: G.starN, starTotal: W.starTotal, just: G.just, combo: G.maxCombo, hits: G.hits, rank: rk, best };
+    G.res = { stage: i, score: G.score, stars: G.starN, starTotal: W.starTotal, just: G.just, risk: G.risk, mul: G.maxMul, hits: G.hits, rank: rk, best, old, attack: G.attack };
   }
   function clear() {
     G.mode = 'clear'; G.view = 'front'; G.clearT = 0; dropHold(); p.burst = 0; p.charge = 0; p.inv = 0; p.spinV = 26; UI.hint(null); A.water(0);
@@ -276,8 +319,9 @@
     if (Math.random() < dt * 14) F.sparkle(p.x + U.R(-3, 3), p.y + U.R(-2, 2), p.s - U.R(-2, 3), F.tailCol, 1, p.v);
     if (Math.random() < dt * 0.5) p.spinV = 18;
     if (G.stage === 2 && Math.floor(G.beat) !== G.lastBeat) { G.lastBeat = Math.floor(G.beat); if (G.lastBeat % 4 === 0) V.wave(p.x, p.y, p.s, 1, 60, 0); }
-    if (G.clearT > 0.85 && G.res) { const r = G.res; G.res = null; UI.result(r, reward); }
+    if (G.clearT > 0.85 && G.res) { const r = G.res; G.res = null; UI.result(r, reward, again); }
   }
+  const again = () => { G.total -= G.score; start(G.stage); };                 // 同じ強さのまま、もう一度
   const take = c => { c.apply(G.mods); G.cards.push(c.id); F.tailCol = U.col(c.col, 1.9); };
   function reward() {
     if (G.stage >= 4) { UI.ending(G.total, toTitle); return; }
@@ -292,7 +336,7 @@
   function finalHit(o) {
     G.mode = 'final'; G.final = { t: 0, next: 0 }; o.flash = 1; G.heart = o; p.burst = 0.01; UI.hint(null);
     G.stop = P.stop.final; F.flash(0.9); F.negative(1); F.shake(2); S.smash(true); S.whale(1.7); A.stop(); I.rumble(1, 1, 700);
-    G.score += 365 * mul(); G.smashN++;
+    gain(365); G.smashN++;
   }
   function final(dt) {
     const f = G.final; if (dt <= 0) return; f.t += dt; if (G.heart) { G.heart.dead = true; G.heart = null; F.smash(0, 0, 4330, W.C.core, true, 0); }
@@ -310,7 +354,7 @@
     G.endT += dt; G.white = sat(1 - G.endT * 0.6); aim(dt); glide(dt); p.v = damp(p.v, 36, 0.8, dt); p.s += p.v * dt;
     if (I.hit.act && !UI.menu) { p.spinV = 24; S.dud(); F.sparkle(p.x, p.y, p.s, F.tailCol, 8, p.v); }   // 終わったあとも、押せば反応する（#104）
     if (Math.random() < dt * 5) F.sparkle(p.x + U.R(-14, 14), p.y + U.R(-6, 10), p.s + U.R(5, 40), [1, 0.85, 0.5], 1, 10);
-    if (G.endT > 7 && G.res) { const r = G.res; G.res = null; G.view = 'front'; S.fanfare(); S.cheer(1.6); F.confetti(p.x, p.y, p.s, 90, p.v); UI.result(r, reward); }
+    if (G.endT > 7 && G.res) { const r = G.res; G.res = null; G.view = 'front'; S.fanfare(); S.cheer(1.6); F.confetti(p.x, p.y, p.s, 90, p.v); UI.result(r, reward, again); }
   }
   function title(dt) {
     aim(dt); glide(dt); p.v = damp(p.v, 27, 2, dt); p.s += p.v * dt; G.dim = 0;
@@ -322,8 +366,8 @@
   const mkGlyph = (ch, s, y, size, col) => ({ d: X.glyph(ch), x: 0, y, s, size, t: 0, a: 0, col, hit: false });
   function start(i) {
     const st = ST[i], fresh = G.mode === 'title', sv = U.save;
-    dropHold(); UI.close(); A.resume(); G.off = 0; G.stage = i; G.st = st; W.load(i); F.clear(); F.water = !!st.water; F.fall = i === 1; A.squeeze(false); A.water(0);
-    Object.assign(G, { mode: 'play', view: 'play', stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, score: 0, starN: 0, starRun: 0, starT: 0, noteN: 0, smashN: 0, just: 0, justRun: 0, grz: 0, hits: 0, cp: 0, jump: null, eye: null, finale: null, final: null, heart: null, res: null, white: 0, dim: 0, whaleHit: 0, skim: 0, skimT: 0, belly: 0, lastBeat: -99, showComet: true });
+    dropHold(); UI.close(); A.resume(); G.off = 0; G.stage = i; G.st = st; W.load(i); G.walls = W.objs.filter(o => o.big || o.lunge); G.wallD = 1e9; F.clear(); F.water = !!st.water; F.fall = i === 1; A.squeeze(false); A.water(0);
+    Object.assign(G, { mode: 'play', view: 'play', stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, mult: 1, maxMul: 1, risk: 0, split: [], spK: -1, pace: null, rk: 0, over: false, score: 0, starN: 0, starRun: 0, starT: 0, noteN: 0, smashN: 0, just: 0, justRun: 0, grz: 0, hits: 0, cp: 0, jump: null, eye: null, finale: null, final: null, heart: null, res: null, white: 0, dim: 0, whaleHit: 0, skim: 0, skimT: 0, belly: 0, lastBeat: -99, showComet: true });
     G.waves.length = 0; W.cps[0].score = 0; W.cps[0].noteN = 0;
     const hp = P.player.hp + G.mods.hp + (sv.opt.assist ? 3 : 0), q = W.at(0);
     Object.assign(p, { s: 0, x: q[0], y: fresh ? p.y : q[1], tx: q[0], ty: q[1], vx: 0, vy: 0, v: st.speed, fall: st.speed, hp, hpMax: hp, inv: 0, burst: 0, charge: 0, full: false, hold: false, hurtT: 0, wob: 0, wet: 0, spinV: 18 });
@@ -337,8 +381,8 @@
     F.flash(fresh ? 0.75 : 0.9, [1, 0.97, 0.93]); S.go(); UI.stage(i, st); constel(false);
     sv.plays++; sv.reached = Math.max(sv.reached, i); U.store();
   }
-  GK.go = (i, keep) => {
-    if (!keep) { G.mods = newMods(); G.cards = []; G.total = 0; F.tailCol = TAIL0.slice(); ['tail', 'core', 'horn', 'heart'].slice(0, i).forEach(id => take(GK.CARDS.find(c => c.id === id))); }   // 途中から始めても、強さは同じくらいに
+  GK.go = (i, keep, attack) => {                                          // attack：ハイスコアねらい。強さはいつも同じなので、記録どうしを比べられる
+    if (!keep) { G.attack = !!attack; G.mods = newMods(); G.cards = []; G.total = 0; F.tailCol = TAIL0.slice(); ['tail', 'core', 'horn', 'heart'].slice(0, i).forEach(id => take(GK.CARDS.find(c => c.id === id))); }   // 途中から始めても、強さは同じくらいに
     start(i);
   };
   function toTitle() {
@@ -395,20 +439,22 @@
 
   // ───────── 自動チェック（F2 のあと 8）：機械に全部の面を走らせて、通れるか・何点になるかを一覧にする（#193） ─────────
   const botHold = () => {
-    if (G.finale) return p.charge < 0.7;
+    if (G.finale) return p.charge < 0.7 || !p.hold;
+    if (G.bot.never) return false;
+    if (G.bot.near) return p.charge >= 1 && !p.hold;                       // 攻める人：止まらず、満タンになったらすぐ放つ
     let d = 1e9; for (const o of W.objs) if (o.t === 'break' && !o.dead && !o.done) { const z = (o.bs || o.s) - p.s; if (z > -2 && z < d) d = z; }
     if (d < p.v * 0.3 + 4 && p.charge >= P.hold.minRelease) return false;  // くだく物が目の前：放つ
     return p.charge < 1 || d < p.v * 2.5;                                  // それ以外はためて、満タンで放つ
   };
-  function trial(i, err) {
-    G.mode = 'clear'; GK.go(i); G.bot = { err }; let t = 0, down = 0, prev = 'play', n = 0;
+  function trial(i, err, near, never) {
+    G.mode = 'clear'; GK.go(i); G.bot = { err, near, never }; let t = 0, down = 0, prev = 'play', n = 0;
     while (t < 240 && G.mode !== 'clear' && G.mode !== 'ending') {
       I.hold = botHold(); step(1 / 60); t += 1 / 60;
       if (G.mode === 'dead' && prev !== 'dead') down++; prev = G.mode;
       if (++n % 120 === 0) { F.update(1 / 60, G); V.render(1 / 60, 1 / 60); }   // ときどき描いて、絵の側の失敗も見つける
     }
     const r = G.res, ok = G.mode === 'clear' || G.mode === 'ending';
-    return (i + 1) + '面 ' + ST[i].kanji + '  ' + (ok ? t.toFixed(0) + '秒' : '時間切れ s=' + p.s.toFixed(0)) + '  点' + Math.floor(G.score) + '  ' + (r ? GK.RANKS[r.rank] : '-') + '  星' + G.starN + '/' + W.starTotal + '  ギリギリ' + G.just + '  コンボ' + G.maxCombo + '  くだく' + G.smashN + '  被弾' + G.hits + '  やられ' + down;
+    return (i + 1) + '面 ' + ST[i].kanji + '  ' + (ok ? t.toFixed(0) + '秒' : '時間切れ s=' + p.s.toFixed(0)) + '  点' + Math.floor(G.score) + '  ' + (r ? GK.RANKS[r.rank] : '-') + '  星' + G.starN + '/' + W.starTotal + '  ギリギリ' + G.just + '  倍率' + G.maxMul.toFixed(1) + '  ギリギリの点' + Math.floor(G.risk) + '  くだく' + G.smashN + '  被弾' + G.hits + '  やられ' + down;
   }
   GK.check = () => {
     UI.dlog('しらべています… そのまま お待ちください');
@@ -416,7 +462,7 @@
       const sv = JSON.stringify(U.save), back = [], out = [], t0 = performance.now(), off = (o, ks) => { for (const k of ks) { back.push([o, k, o[k]]); o[k] = () => { }; } };
       A.resume(); dropHold(); A.synth = true;                              // 音・文字・セーブは止めておき、終わったら元に戻す
       off(S, Object.keys(S)); off(A, ['squeeze', 'duck', 'wind', 'water', 'note', 'update', 'seek', 'resume', 'running']); off(UI, ['pop', 'toast', 'hint', 'stage']); off(U, ['store']); off(I, ['rumble']);
-      try { for (const [name, err] of [['うまい人', 0], ['ふつうの人', 1.3]]) { out.push('― ' + name); for (let i = 0; i < 5; i++) out.push(trial(i, err)); } }
+      try { for (const [name, err, near, never] of [['安全な人', 0], ['ふつうの人', 1.3], ['攻める人', 0.15, true], ['押さない人', 0, false, true]]) { out.push('― ' + name); for (let i = 0; i < 5; i++) out.push(trial(i, err, near, never)); } }
       catch (e) { out.push('エラー（' + (G.stage + 1) + '面 s=' + p.s.toFixed(0) + '）：' + e.message + '\n' + (e.stack || '')); }
       for (const [o, k, f] of back) o[k] = f;
       U.save = JSON.parse(sv); G.bot = null; I.hold = false; A.synth = false; toTitle();
@@ -451,6 +497,6 @@
   try {
     U.load(); UI.init(); I.init(); GK.quality(); if (U.save.opt.gyro && I.phone()) I.gyroStart(true);
     if (!X.init(document.getElementById('gl'))) GK.fatal('このブラウザでは WebGL2 が使えないため、遊べません。\nChrome / Edge / Safari / Firefox の新しい版で開いてください。');
-    else { X.resize(); toTitle(); if (location.hash === '#debug') UI.debug(); requestAnimationFrame(t => { last = t; frame(t); }); }
+    else { X.resize(); toTitle(); if (U.moved) { U.store(); UI.toast('点の数えかたが 変わりました', '記録は 新しく とりなおします'); } if (location.hash === '#debug') UI.debug(); requestAnimationFrame(t => { last = t; frame(t); }); }
   } catch (e) { GK.fatal(e); }
 })();

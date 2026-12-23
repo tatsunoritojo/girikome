@@ -88,7 +88,7 @@ window.GK = window.GK || {};
   // ───────── セーブ ─────────
   const KEY = 'girikome.v1';
   const DEF = {
-    reached: 0, cleared: 0, best: [0, 0, 0, 0, 0], ach: {}, total: 0, plays: 0,
+    reached: 0, cleared: 0, best: [0, 0, 0, 0, 0], split: [], rule: 2, ach: {}, total: 0, plays: 0,
     opt: { shake: 2, flash: 1, bgm: 7, se: 8, invert: 0, quality: 0, assist: 0, gyro: 0, tilt: 1 },
     pick: {},                                                               // 曲の聞きくらべで選んだ番号（面の名前 → 番号）
     binds: null, padAct: null
@@ -101,6 +101,8 @@ window.GK = window.GK || {};
         U.save = Object.assign(JSON.parse(JSON.stringify(DEF)), j);
         U.save.opt = Object.assign({}, DEF.opt, j.opt || {});
         if (!Array.isArray(U.save.best) || U.save.best.length !== 5) U.save.best = [0, 0, 0, 0, 0];
+        if (!Array.isArray(U.save.split)) U.save.split = [];
+        if (!j.rule) { U.save.best1 = U.save.best; U.moved = U.save.best.some(v => v > 0); U.save.best = [0, 0, 0, 0, 0]; U.save.rule = 2; }   // 点の数え方が変わった。前の記録は best1 に残す
         if (!U.save.ach || typeof U.save.ach !== 'object') U.save.ach = {};
         if (!U.save.pick || typeof U.save.pick !== 'object') U.save.pick = {};
       }

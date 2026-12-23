@@ -142,7 +142,7 @@
     run();
     wall(2965, 13.5, 7.5, 9, 4, 0, 7);
     stars(150, 455, 9); stars(640, 860, 9); stars(905, 1190, 8); stars(1290, 1720, 11); stars(1766, 2140, 10); stars(2240, 2740, 12); stars(2780, 2930, 8);
-    hint(8, 134, 'move'); hint(150, 165, 'graze'); hint(320, 185, 'burst');
+    hint(8, 134, 'move'); hint(150, 165, 'graze'); hint(320, 185, 'burst'); hint(520, 220, 'mult');
     cp(0); cp(585); cp(1245); cp(2195); ev(600, 'jump');
     // 判定のない景色は、暗く・遠く控えめに（#030）
     for (let s = -60; s < 3700; s += 15) for (const d of [-1, 1]) {
