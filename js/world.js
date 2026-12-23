@@ -4,9 +4,9 @@
    → かならず通れる道があり、星は危険のすぐ隣を通る（#006 #191）。遠回りの安全な道も残す（#064） */
 (function () {
   const U = GK.U, X = GK.X, K = X.K, TAU = U.TAU;
-  const W = GK.W = { objs: [], ss: new Float32Array(0), cps: [], evs: [], hints: [], sheets: [], starTotal: 0, noteTotal: 0, len: 1000, stage: 0 };
+  const W = GK.W = { objs: [], ss: new Float32Array(0), cps: [], evs: [], hints: [], sheets: [], starTotal: 0, noteTotal: 0, gemTotal: 0, len: 1000, stage: 0 };
   const C = W.C = {
-    rock: U.col('#a06a68'), rock2: U.col('#7d5a72'), far: U.col('#4a4268'), farther: U.col('#3a3a66'),
+    starOld: U.col('#8fa6d8', 0.75), rock: U.col('#a06a68'), rock2: U.col('#7d5a72'), far: U.col('#4a4268'), farther: U.col('#3a3a66'),
     gem: U.col('#4dffb4'), star: U.col('#ffcf3f', 1.25), core: U.col('#ff5f8f', 1.2),
     grass: U.col('#7fd08a'), isle: U.col('#c9e6b0'), tower: U.col('#3a4378'), tower2: U.col('#55406e'), steel: U.col('#6a78b8'), warn: U.col('#ffcc3a'),
     bone: U.col('#c8dcec'), dark: U.col('#9ab8d0'), mag: U.col('#ff4fc0'), vio: U.col('#8a5cff'), blue: U.col('#4a7dff'), white: [1, 1, 1], tip: U.col('#cfd8ff', 0.55),
@@ -62,10 +62,10 @@
       if (fn) jobs.push([fn, i, s]);
     }
   };
-  const star = (x, y, s) => { L.stars++; obj({ t: 'star', sh: 2, r: 0, x, y, s, draw: drawStar }); };
+  const star = (x, y, s) => { L.stars++; obj({ t: 'star', n: L.land++, sh: 2, r: 0, x, y, s, draw: drawStar }); };
   const stars = (s0, s1, ds) => { for (let s = s0; s <= s1; s += ds) { const p = at(s); star(p[0], p[1], s); } };
-  const ringStars = (s, n, rad) => { const p = at(s); for (let i = 0; i < n; i++) star(p[0] + Math.cos(i / n * TAU) * rad, p[1] + Math.sin(i / n * TAU) * rad, s + i * 2.2); };
-  const gem = (x, y, s, rad, extra) => obj(Object.assign({ t: 'break', sh: 5, r: rad, x, y, s, draw: drawGem }, extra || {}));
+  const ringStars = (s, n, rad) => { const p = at(s); for (let i = 0; i < n; i++) star(p[0] + Math.cos(i / n * TAU) * rad, p[1] + Math.sin(i / n * TAU) * rad, s + i * 1.4); };
+  const gem = (x, y, s, rad, extra) => obj(Object.assign({ t: 'break', n: L.gems++, sh: 5, r: rad, x, y, s, draw: drawGem }, extra || {}));
   const wall = (s, hx, hy, cols, rows, cx, cy) => obj({ t: 'break', big: true, sh: 0, x: cx || 0, y: cy || 0, s, hx, hy, hz: 0.8, cols, rows, draw: drawWall });
   const cp = s => L.cps.push({ s });
   const ev = (s, id) => L.evs.push({ s, id, done: false });
@@ -102,7 +102,7 @@
   };
 
   // ───────── 動くものの描き方 ─────────
-  function drawStar(o, G) { X.add(K.STAR, o.x, o.y + Math.sin(G.t * 3 + o.k * 6) * 0.12, o.s, 1.25, 1.25, 1.25, 0, G.t * 2.6 + o.k * 6, 0, C.star, 0.25 + (o.got ? -0.2 : 0), 4, o.k, 0, 0); }
+  function drawStar(o, G) { X.add(K.STAR, o.x, o.y + Math.sin(G.t * 3 + o.k * 6) * 0.12, o.s, 1.25, 1.25, 1.25, 0, G.t * 2.6 + o.k * 6, 0, o.old ? C.starOld : C.star, 0.25 + (o.got ? -0.2 : 0), 4, o.k, 0, 0); }
   function drawGem(o, G) {
     const c = o.core ? C.core : C.gem, q = o.r * (1 + 0.05 * Math.sin(G.t * 7 + o.k * 9));
     X.add(K.CRYSTAL, o.x, o.y, o.s, q * 1.95, q * 2.15, q * 1.95, 0, G.t * 0.8 + o.k * 6, Math.sin(o.k * 40) * 0.25, c, o.core ? 0.9 : 0.25, 2, o.k, 0, o.lunge ? 0 : 1);
@@ -130,7 +130,8 @@
     pt(0, 0, 6); pt(110, 0, 6);
     sec(156, 420, 50, { ax: 4.2, ay: 1.4, cy: 6 }, (i, s) => pillar(s, -Math.sign(at(s)[0]) || 1, 1.9, 5));
     pt(478, 0, 6);
-    jobs.push([() => { gem(0, 6, 478, 1.7); gem(-3.6, 6.6, 481, 1.2); gem(3.6, 5.4, 481, 1.2); }, 0, 0]);
+    // はじめての宝石：正面に大きく置き、こわし損ねても、すぐ後ろにもう1つ。ぶつかってもハートは減らない（#085）
+    jobs.push([() => { gem(0, 6, 478, 2.3, { teach: true }); gem(-3.3, 6.5, 481, 1.3, { teach: true }); gem(3.3, 5.5, 481, 1.3, { teach: true }); gem(0, 5.1, 552, 2.3, { teach: true }); }, 0, 0]);
     pt(560, 0, 5);
     sec(640, 860, 55, { ax: 3.5, ay: 1.5, cy: 5 }, (i, s) => pillar(s, i % 2 ? 1 : -1, 5.5, 5));
     // 橋の下くぐり：上を越えれば安全、下をくぐれば星（#064 #065）
@@ -153,7 +154,7 @@
     run();
     wall(2965, 13.5, 7.5, 9, 4, 0, 7);
     stars(150, 455, 9); stars(640, 860, 9); stars(905, 1190, 8); stars(1290, 1720, 11); stars(1766, 2140, 10); stars(2240, 2740, 12); stars(2780, 2930, 8);
-    hint(8, 134, 'move'); hint(150, 165, 'graze'); hint(320, 185, 'burst'); hint(520, 220, 'mult');
+    hint(8, 134, 'move'); hint(150, 165, 'graze'); hint(600, 200, 'mult');
     cp(0); cp(585); cp(1245); cp(2195); ev(600, 'jump');
     // 判定のない景色は、暗く・遠く控えめに（#030）
     for (let s = -60; s < 3700; s += 15) for (const d of [-1, 1]) {
@@ -199,7 +200,7 @@
       if (i % 2 === 0) spin(s + 42, r() * Math.PI, 1, 1.9, 1.8, 26, 0.012 * r.sign(), C.warn, 3);
     });
     pt(3730, 0, 0);
-    sec(3840, 4060, 74, { ax: 4, ay: 3 }, (i, s) => ringStars(s - 30, 10, 3.4));
+    sec(3840, 4060, 74, { ax: 4, ay: 3 }, (i, s) => ringStars(s - 30, 10, 2.4));
     pt(4160, 0, 0); pt(4400, 0, 0);
     run();
     wall(2060, 15, 11.5, 9, 6); wall(2930, 15, 11.5, 9, 6); wall(3730, 15, 11.5, 9, 6); wall(4160, 15, 11.5, 9, 6);
@@ -278,7 +279,7 @@
     for (const n of notes) {
       const s = n[0] * PB, x = px(n[0]), y = U.clamp((n[2] - 74.5) * 0.56, -4.2, 4.2);
       pt(s, x, y); L.notes++;
-      obj({ t: 'note', sh: 2, r: 0, x, y, s, beat: n[0], songBeat: n[0] - LEAD, len: n[1], midi: n[2], R: gapAt(n[0]), draw: drawNote });
+      obj({ t: 'note', n: L.land++, sh: 2, r: 0, x, y, s, beat: n[0], songBeat: n[0] - LEAD, len: n[1], midi: n[2], R: gapAt(n[0]), draw: drawNote });
     }
     pt(notes[notes.length - 1][0] * PB + 40, 0, 0); pt(140 * PB, 0, 0);
     // 通りすぎたら、すぐ引っこむ。カメラの前に残ると、自機と次の輪が隠れる（#035）
@@ -412,14 +413,20 @@
   // ───────── 読み込み ─────────
   function run() { pts.sort((a, b) => a[0] - b[0]); for (const [fn, i, s] of jobs) fn(i, s); jobs = []; }
   const BUILD = [kasume, ochiru, yami, haku, kyo];
-  W.load = i => {
-    const st = GK.STAGES[i];
-    L = { o: [], cps: [], evs: [], hints: [], sheets: [], vis: Array.from({ length: X.NK }, () => []), stars: 0, notes: 0 };
+  const build = i => {
+    L = { o: [], cps: [], evs: [], hints: [], sheets: [], vis: Array.from({ length: X.NK }, () => []), stars: 0, notes: 0, land: 0, gems: 0 };
     r = U.rng(4000 + i * 131); pts = []; jobs = []; sgn = 1;
     BUILD[i]();
+    // 前に取った分。配置を変えて数が合わなくなったら、数えなおす
+    const fit = (k, n) => { let q = U.save[k][i] || ''; if (q.length !== n) q = '0'.repeat(n); U.save[k][i] = q; return q; }, a = fit('land', L.land), b = fit('ring', L.gems);
+    for (const o of L.o) if (o.n !== undefined) o.old = (o.t === 'break' ? b : a)[o.n] === '1';
+  };
+  W.count = () => { for (let i = 0; i < 5; i++) build(i); };                // 起動のときに、面ごとの星と宝石の数を調べておく
+  W.load = i => {
+    const st = GK.STAGES[i]; build(i);
     L.o.sort((a, b) => a.s - b.s);
     W.stage = i; W.objs = L.o; W.ss = Float32Array.from(L.o, o => o.s); W.cps = L.cps; W.evs = L.evs; W.hints = L.hints;
-    W.sheets = L.sheets.sort((a, b) => b.s - a.s); W.starTotal = L.stars; W.noteTotal = L.notes; W.len = st.length;
+    W.sheets = L.sheets.sort((a, b) => b.s - a.s); W.starTotal = L.stars; W.noteTotal = L.notes; W.gemTotal = L.gems; W.len = st.length;
     X.setStatic(L.vis);
   };
   // タイトル：300m ごとに同じ景色がくり返すので、いつまでも飛んでいられる

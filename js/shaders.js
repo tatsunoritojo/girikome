@@ -27,26 +27,26 @@ vec3 bendW(vec3 w){ float d=max(0.,-w.z); return vec3(w.xy+uBend*d*d,w.z); }
 uniform int uSky; uniform vec3 uSun; uniform float uTime,uMix,uDawn,uBeat,uRun,uCity; uniform vec3 uHue;
 vec3 skyDawn(vec3 d){
   float y=max(d.y,0.), sd=max(dot(d,uSun),0.);
-  vec3 hor=vec3(1.55,.60,.30), mid=vec3(.60,.34,.50), top=vec3(.045,.12,.33);
+  vec3 hor=vec3(1.05,.42,.22), mid=vec3(.48,.28,.44), top=vec3(.045,.12,.33);
   vec3 c=mix(hor,mid,smoothstep(0.,.24,y)); c=mix(c,top,smoothstep(.1,.72,y));
   float az=smoothstep(-.4,1.,dot(normalize(d.xz+vec2(1e-4)),normalize(uSun.xz+vec2(1e-4))));
   c=mix(c*vec3(.40,.50,.88),c,az);
   vec2 uv=d.xz/(y+.13)*.9;
   float n=fbm(uv*vec2(.5,1.35)+vec2(uTime*.006,uRun*.0006));
   float cl=smoothstep(.48,.76,n)*smoothstep(.02,.18,y)*(1.-smoothstep(.55,.95,y));
-  vec3 cc=mix(vec3(.46,.20,.34),vec3(2.2,.95,.48),clamp(pow(sd,3.)*.95+.08,0.,1.));
+  vec3 cc=mix(vec3(.46,.20,.34),vec3(1.25,.58,.34),clamp(pow(sd,3.)*.95+.08,0.,1.));
   c=mix(c,cc,cl*.78);
-  c+=vec3(1.7,.82,.36)*pow(sd,8.)*.5;
-  c+=vec3(2.6,1.6,.85)*pow(sd,80.)*.8;
-  c+=vec3(15.,11.,6.5)*smoothstep(.9980,.9989,sd);
+  c+=vec3(1.7,.82,.36)*pow(sd,8.)*.16;
+  c+=vec3(2.6,1.5,.7)*pow(sd,80.)*.3;
+  c+=vec3(4.5,3.,1.5)*smoothstep(.9980,.9989,sd);
   return c;
 }
 vec3 skyFall(vec3 d){
   float e=-d.z;
-  vec3 day=mix(vec3(.62,.84,1.02),vec3(.08,.30,.80),smoothstep(0.,.9,-e));
+  vec3 day=mix(vec3(.42,.62,.84),vec3(.06,.24,.66),smoothstep(0.,.9,-e));
   vec2 uv=d.xy/max(e,.07);
   float n=fbm(uv*2.1+uTime*vec2(.012,.02)), n2=fbm(uv*5.2+n*2.2);
-  vec3 cl=mix(vec3(.30,.50,.84),vec3(1.18,1.16,1.12),smoothstep(.28,.78,n*.62+n2*.5));
+  vec3 cl=mix(vec3(.10,.25,.56),vec3(.36,.44,.56),smoothstep(.28,.78,n*.62+n2*.5));
   day=mix(day,cl,smoothstep(.03,.34,e));
   vec3 ngt=mix(vec3(.80,.24,.46),vec3(.035,.045,.19),smoothstep(-.02,.5,-e));
   vec2 g=uv*uCity; vec2 a=abs(fract(g)-.5), b=abs(fract(g*.2)-.5);
@@ -262,7 +262,7 @@ void main(){
   float F=.04+.96*pow(1.-clamp(dot(N,V),0.,1.),4.);
   vec3 sk=min(skyDawn(R),vec3(5.));
   vec3 c=mix(vec3(.018,.085,.12),sk,clamp(F*1.05+.08,0.,1.));
-  float sp=pow(max(dot(R,uSun),0.),260.); c+=vec3(7.,4.4,2.2)*sp;
+  float sp=pow(max(dot(R,uSun),0.),260.); c+=vec3(2.4,1.4,.6)*sp;
   vec3 L=uComet.xyz-vU; float d2=dot(L,L);
   c+=uCometC*uComet.w*(.30/(1.+d2*.10)+.55*pow(max(dot(R,normalize(L)),0.),70.));
   float f=1.-exp(-pow(dist*uFogD*.85,1.6));
@@ -401,13 +401,48 @@ void main(){
   o=vec4(rgb,al)*uV.z;
 }`];
 
-  // 当たり判定の輪：何の上でも読めるように、暗いふちをつけて最前面に描く（#016 #035）
-  SH.aim = [SH.gauge[0], HEAD + `
-in vec2 vQ; out vec4 o; uniform vec4 uC4;
+  // ───────── 惑星：集めた分だけ、かけらが埋まっていく。1枚の板の上で、球・輪・月を計算で描く ─────────
+  // uK: 大地, 輪, 月, 核（0〜1）　uM: 時刻, 拍, 濃さ, 新しいかけらの光　uLin: 空に置くときは 1（あとで仕上げを通る）
+  SH.planet = [HEAD + `
+layout(location=0) in vec2 aP; uniform vec4 uB; out vec2 vQ;
+void main(){ vQ=aP*1.95; gl_Position=vec4(uB.xy+aP*uB.zw,0.,1.); }`, HEAD + NOISE + `
+in vec2 vQ; out vec4 o; uniform int uT; uniform vec4 uK,uM; uniform float uLin; uniform vec3 uC;
+vec4 over(vec4 a,vec4 b){ return b+a*(1.-b.a); }
+vec3 skin(vec3 p,float lat,float t){
+  float n=fbm(p.xy*2.3+p.z*1.7+3.), m=fbm(p.yz*4.6+p.x*2.1+n*1.6);
+  if(uT==0){ vec3 c=mix(vec3(.10,.24,.44),vec3(.20,.44,.58),n); c=mix(c,mix(vec3(.98,.52,.32),vec3(.72,.30,.36),m),smoothstep(.47,.52,n)); return mix(c,vec3(1.,.86,.76),smoothstep(.58,.74,m)*.75); }
+  if(uT==1){ float w=fbm(vec2(lat*5.+n*1.3,p.x*1.4+p.z*.9)); vec3 c=mix(vec3(.12,.40,.78),vec3(.42,.74,.95),w); return mix(c,vec3(.94,.98,1.),smoothstep(.5,.72,m*.6+w*.45)); }
+  if(uT==2){ float f=fract(n*9.), l=1.-smoothstep(.0,.11,min(f,1.-f)); return vec3(.035,.06,.12)+vec3(.05,.09,.15)*m+vec3(.36,.88,1.)*l*(.55+.45*sin(t*1.5+n*18.)); }
+  if(uT==3){ float b=sin(lat*17.+sin(atan(p.x,p.z)*3.)*.9), e=1.-smoothstep(.0,.35,abs(b)); return mix(vec3(.20,.06,.42),vec3(.62,.10,.52),step(0.,b))+vec3(1.,.45,.86)*e*(.55+.6*uM.y); }
+  float w=fbm(vec2(lat*6.+n*2.2,p.x*1.1-p.z*.8)); vec3 c=mix(vec3(.10,.11,.34),vec3(.34,.30,.66),w); c=mix(c,vec3(1.,.78,.36),smoothstep(.52,.70,m*.55+w*.5));
+  float e=length((p-normalize(vec3(.75,.12,.65)))*vec3(1.,1.7,1.)); return mix(mix(c,vec3(1.,.86,.5),1.-smoothstep(.20,.26,e)),vec3(.05,.04,.16),1.-smoothstep(.09,.13,e));   // くじらの目
+}
 void main(){
-  float r=length(vQ), w=max(fwidth(r),1e-4);
-  float d=abs(r-.72), ring=1.-smoothstep(.09,.09+w,d), rim=1.-smoothstep(.2,.2+w,d), dot0=1.-smoothstep(.13,.13+w,r), dr=1.-smoothstep(.25,.25+w,r);
-  float a=max(ring,dot0), b=max(max(rim,dr)*.62,a); o=vec4(mix(vec3(.01,.01,.03),uC4.rgb,a)*b,b)*uC4.a;
+  vec2 q=vQ; float r=length(q), t=uM.x, w=fwidth(r)*1.2+1e-4; vec3 L=normalize(vec3(-.55,.6,.62)); vec4 c=vec4(0.);
+  float ca=cos(.36), sa=sin(.36); vec2 e=vec2(q.x*ca+q.y*sa,(-q.x*sa+q.y*ca)/.27); float er=length(e), ew=fwidth(er)*1.2+1e-4;
+  // 輪：くだいた宝石の割合だけ、ぐるっとつながる。足りない所は、うすい線で見せておく
+  float band=smoothstep(1.34-ew,1.34,er)*(1.-smoothstep(1.76,1.76+ew,er)), aa=fract(atan(e.x,-e.y)/6.28318+.5), on=step(aa,uK.y)*step(.0001,uK.y);
+  float gap=smoothstep(.0,.03,abs(er-1.56)), ln=1.-smoothstep(.0,ew*1.6,abs(er-1.55));
+  vec3 rc=mix(vec3(.30,1.,.72),vec3(.85,1.,.94),.5+.5*sin(er*46.))*(.55+.45*smoothstep(-1.6,1.6,-q.x+q.y));
+  vec4 ring=vec4(rc,1.)*band*gap*on*.92+vec4(vec3(.6),.6)*ln*(1.-on)*.32; bool front=e.y<0.;
+  // 月：そろうまでは、通り道だけを点線で見せる
+  float ma=t*.55+2.2; vec2 mp=vec2(cos(ma)*1.62,sin(ma)*.5); mp=vec2(mp.x*ca+mp.y*sa,mp.x*sa*.4+mp.y*ca)*1.; float md=length(q-mp); bool mf=sin(ma)<0.; vec4 moon=vec4(0.);
+  if(uK.z>.5){ vec2 mq=(q-mp)/.21; float z=sqrt(max(1.-dot(mq,mq),0.)); float l=.2+.9*max(dot(vec3(mq,z),L),0.); moon=vec4(vec3(1.,.93,.78)*l*(.8+.3*vn(mq*3.+5.)),1.)*(1.-smoothstep(.21-w,.21,md)); }
+  if(!front) c=over(c,ring); if(!mf) c=over(c,moon);
+  float halo=exp(-max(r-1.,0.)*7.)*step(1.,r)*.30*uK.x*uK.w; c+=vec4(uC*halo,halo*.4)*(1.-c.a);
+  if(r<1.+w){
+    vec3 n=vec3(q,sqrt(max(1.-r*r,0.))); float cx=cos(.32), sx=sin(.32), cy=cos(t*.22), sy=sin(t*.22);
+    vec3 p=vec3(n.x,n.y*cx-n.z*sx,n.y*sx+n.z*cx); p=vec3(p.x*cy-p.z*sy,p.y,p.x*sy+p.z*cy);
+    float lat=asin(clamp(p.y,-1.,1.)); vec2 g=vec2(atan(p.x,p.z)/6.28318*18.+9.,lat/3.14159*10.+5.), id=floor(g), f=abs(fract(g)-.5);
+    float h=h21(id+float(uT)*7.3+.5)*.995, have=step(h,uK.x)*step(.0001,uK.x), lit=.13+.95*max(dot(n,L),0.), fr=pow(1.-n.z,3.);
+    vec2 gw=vec2(.022/max(cos(lat),.12)*.9,.014)*2.+.012; float line=max(smoothstep(.5-gw.x,.5,f.x),smoothstep(.5-gw.y,.5,f.y));
+    vec3 s=skin(p,lat,t)*lit+uC*fr*.55; s=mix(s,s*.72,line*step(uK.x,.999)*.6); s+=vec3(1.,.9,.6)*uM.w*exp(-max(uK.x-h,0.)*26.);
+    float core=uK.w*exp(-r*r*5.); vec4 gh=vec4(uC*(line*.42+.05+fr*.25)+mix(uC,vec3(1.),.45)*core*.85,.34+core*.4);
+    c=over(c,mix(gh,vec4(s,1.),have)*(1.-smoothstep(1.-w,1.+w*.2,r)));
+  }
+  if(front) c=over(c,ring); if(mf) c=over(c,moon);
+  if(uLin>.5) c.rgb=pow(max(c.rgb,0.),vec3(2.2))*1.2;
+  o=c*uM.z;
 }`];
 
   // ───────── 仕上げ（#213 最終出力が画質を決める） ─────────
@@ -417,7 +452,7 @@ vec3 s(vec2 d){ vec3 v=min(texture(tA,vUv+d*uPx).rgb,vec3(22.)); return any(isna
 void main(){
   vec3 c=s(vec2(0.))*.25+(s(vec2(-1.,-1.))+s(vec2(1.,-1.))+s(vec2(-1.,1.))+s(vec2(1.,1.)))*.125
         +(s(vec2(-2.,0.))+s(vec2(2.,0.))+s(vec2(0.,-2.))+s(vec2(0.,2.)))*.0625;
-  if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.75,1.9,l); }
+  if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(1.,2.6,l); }
   o=vec4(c,1.);
 }`];
   SH.up = [FSQ, HEAD + `

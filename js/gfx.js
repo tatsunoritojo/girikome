@@ -422,6 +422,19 @@
     use('sky'); common(); skyU(); f3('uR', C.R); f3('uU', C.U); f3('uF', C.F); f2('uTan', tanY * asp, tanY);
     gl.bindVertexArray(vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    // 惑星。sky：空の奥（岩に隠れる）。それ以外：仕上げのあとに、メニューの手前へ描く
+    const orbs = sky => {
+      if (!progs.planet || !E.orbs.some(q => !!q.sky === sky)) return;
+      use('planet'); gl.bindVertexArray(vaoQuad); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); f1('uLin', sky ? 1 : 0);
+      for (const q of E.orbs) {
+        if (!!q.sky !== sky) continue; const k = q.r * 1.95;
+        f4('uB', q.x / X.W * 2 - 1, 1 - q.y / X.H * 2, k / X.W * 2, k / X.H * 2); i1('uT', q.type); f4('uK', q.land, q.ring, q.moon ? 1 : 0, q.core ? 1 : 0); f4('uM', E.time + q.type * 7, E.beat, q.a, q.glow || 0); f3('uC', q.col);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      gl.disable(gl.BLEND);
+    };
+    orbs(true);
+
     const solids = mirror => {
       use('solid'); common(); f1('uMirror', mirror ? 1 : 0); i1('uMode', E.mode); f1('uAura', E.aura); f4('uHit', E.hit[0], E.hit[1], E.hit[2], E.hit[3]); f1('uSlack', E.slack); f4('uMark', E.mark[0], E.mark[1], E.mark[2], E.mark[3]); f4('uNext', E.next[0], E.next[1], E.next[2], E.next[3]); f1('uNight', E.mix);
       for (let i = 0; i < 6; i++) {
@@ -493,10 +506,6 @@
       use('gauge'); common(); f4('uQ', g.x, g.y, 0, g.r); f4('uV', g.v, g.tick, g.a, E.time); f3('uC', g.col);
       gl.bindVertexArray(vaoQuad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    if (E.aims.length && progs.aim) {
-      gl.disable(gl.DEPTH_TEST); use('aim'); common(); gl.bindVertexArray(vaoQuad);
-      for (const q of E.aims) { f4('uQ', q.x, q.y, q.z, q.r); f4('uC4', q.c[0], q.c[1], q.c[2], q.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-    }
 
     // ── 仕上げ ──
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -537,7 +546,7 @@
     f1('uEx', po.ex); f1('uBloom', po.bloom); f1('uRay', rk); f1('uBlur', po.blur); f1('uCA', po.ca); f1('uVig', po.vig);
     f1('uFlash', po.flash); f3('uFlashC', po.flashC); f1('uInv', po.inv); f1('uSat', po.sat); f1('uTime', E.time); f1('uDim', po.dim); f1('uAsp', asp); f2('uCen', 0.5, 0.5);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0); orbs(false); gl.bindVertexArray(null);
     if (X.frames < 40) {                                                    // 描画の失敗は例外にならないので、はじめの間だけ調べる（毎回調べると重い）
       X.frames++; const er = gl.getError();
       if (er && !X.missing.some(q => q.startsWith('GL '))) X.missing.push('GL エラー 0x' + er.toString(16) + '（' + X.frames + 'コマ目）');

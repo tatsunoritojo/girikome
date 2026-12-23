@@ -15,12 +15,19 @@
     for (let i = 0; i < 14; i++) { const d = document.createElement('div'); d.className = 'pop'; $('pops').appendChild(d); pops.push(d); }
     const sc = $('screen');
     const idx = e => { const li = e.target.closest && e.target.closest('[data-i]'); return li ? +li.dataset.i : -1; };
-    sc.addEventListener('pointermove', U.safe(e => { const m = UI.menu, k = idx(e); if (m && m.items && k >= 0 && k !== m.sel) { m.sel = k; mark(); A.sfx.ui('move'); } }));
-    sc.addEventListener('click', U.safe(e => { const m = UI.menu, k = idx(e); if (m && m.items && k >= 0) { GK.wake(); m.sel = k; mark(); decide(true); } }));
+    sc.addEventListener('pointermove', U.safe(e => { const m = UI.menu, k = idx(e); if (e.pointerType !== 'touch' && m && m.items && k >= 0 && k !== m.sel) { m.sel = k; mark(); A.sfx.ui('move'); } }));
+    sc.addEventListener('click', U.safe(e => {
+      const m = UI.menu, k = idx(e), b = e.target.closest && e.target.closest('[data-do]'); if (!m || !m.items) return;
+      if (b) { GK.wake(); if (b.dataset.do === 'back') { A.sfx.ui('back'); m.back(); } else decide(true); return; }
+      if (k < 0) return; GK.wake();
+      if (m.look && k !== m.sel) { m.sel = k; mark(); A.sfx.ui('move'); return; }   // 中身を読む画面では、1回目のタッチは選ぶだけ
+      m.sel = k; mark(); decide(true);
+    }));
     $('btn-pause').addEventListener('click', U.safe(() => GK.pause()));
   };
   UI.pop = (t, c, x, y, sub) => {
-    const d = pops[pi++ % pops.length]; d.className = 'pop'; d.textContent = t; if (sub) { const e = document.createElement('small'); e.textContent = sub; d.appendChild(e); } d.style.left = x.toFixed(0) + 'px'; d.style.top = y.toFixed(0) + 'px';
+    const same = pops.find(q => q.classList.contains(c)), d = same || pops[pi++ % pops.length]; d.className = 'pop';   // 同じ種類の文字は重ねず、置きかえる
+    d.textContent = t; if (sub) { const e = document.createElement('small'); e.textContent = sub; d.appendChild(e); } d.style.left = x.toFixed(0) + 'px'; d.style.top = y.toFixed(0) + 'px';
     void d.offsetWidth; d.className = 'pop on ' + c;
   };
   UI.toast = (t, s) => {
@@ -45,11 +52,11 @@
     css('goal-bar', 'width', (U.sat((G.score - a) / (b - a)) * 100).toFixed(0) + '%');
     text('goal-t', !top ? 'つぎの「' + GK.RANKS[k + 1] + '」まで ' + GK.lifeText(b - G.score) : G.score < best ? '自己ベストまで ' + GK.lifeText(best - G.score) : '「' + GK.RANKS[k] + '」 たっせい！');
     const q = G.pace; text('pace', q === null || q === undefined ? '' : 'ベストより ' + (q >= 0 ? '＋' : '−') + GK.lifeText(Math.abs(q))); cls('pace', 'behind', q < 0);
-    text('star-n', String(G.starN));
+    text('star-n', String(G.starN)); text('star-a', ' / ' + GK.W.starTotal); text('gem-n', '◆ ' + G.gemN + ' / ' + GK.W.gemTotal);
     if (st.id === 'beat') { text('star-t', 'かなでた音 ' + G.noteN + ' / ' + GK.W.noteTotal); }
     else {                                                                  // 手の届く目標を目の前に吊るす（#023）
       const need = Math.ceil(GK.W.starTotal * GK.P.cardStars) - G.starN;
-      text('star-t', G.stage === 4 ? '' : need > 0 ? '強化2枚まで あと' + need : '強化2枚 かくとく！');
+      text('star-t', G.fullS ? 'ぜんぶ とった！' : need > 0 && G.stage < 4 ? '強化2枚まで あと' + need : !G.missS ? 'とりこぼし なし！' : G.stage < 4 ? '強化2枚 かくとく！' : '');
     }
   };
   UI.bump = () => { const e = $('mul-n'); e.className = ''; void e.offsetWidth; e.className = 'bump'; };   // ギリギリで上がった瞬間を見せる
@@ -64,7 +71,9 @@
     move: () => ['矢印キー か WASD で うごく', 'マウスで うごく', 'スティックで うごく', '画面の左がわを なぞって うごく', 'スマホを かたむけて うごく'][dev()],
     graze: () => '<b class="hit">赤</b>は ぶつかる。<b class="near">オレンジ</b>は 高得点',
     mult: () => '<b>ギリギリ</b>なら 一発で まんたん。<b>倍率</b>も ぐんと上がる',
-    burst: () => '<b>' + btn() + '</b> を ながおしで <b>ギュッ</b>　はなして <b>パッ！</b>',
+    gem1: () => '<b class="gem">宝石</b>を こわそう！　<b>' + btn() + '</b> を ながおし',
+    gem2: () => 'そのまま <b>ギュッ</b>… 宝石に むかって',
+    gem3: () => 'いま！　<b>はなして パッ！</b>',
     brake: () => 'おちるほど速くなる。<b>' + btn() + '</b> の ながおしが ブレーキ',
     glass: () => 'ガラスの床！　ためて、<b>パッ</b> で つきやぶれ',
     dark: () => '<b>かすめる</b>と 光がひろがる。<b>パッ</b> なら、もっと',
@@ -81,14 +90,14 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function draw() {
     const m = UI.menu, s = $('screen'); document.body.classList.toggle('menu', !!m);   // カーソルはメニュー中だけ出す
-    if (!m) { s.className = ''; s.innerHTML = ''; return; }
-    s.className = 'on ' + (m.cls || '');
-    s.innerHTML = (m.head || '') + '<ul class="' + (m.row ? 'row' : 'list') + '">' + m.items.map((q, i) =>
-      '<li data-ui data-i="' + i + '" class="' + (q.off ? 'off' : '') + '"' + (q.col ? ' style="--c:' + q.col + '"' : '') + '>' + (q.html || '<span>' + esc(q.label) + '</span>') + (q.val ? '<em>' + esc(q.val()) + '</em>' : '') + '</li>').join('') + '</ul><p class="help"></p>' + (m.foot || '');
+    if (!m) { s.className = ''; s.innerHTML = ''; document.body.dataset.m = ''; return; }
+    s.className = 'on ' + (m.cls || ''); document.body.dataset.m = m.cls || '';
+    s.innerHTML = (m.head || '') + '<ul class="' + (m.row ? 'row' : 'list') + '">' + (m.pre || '') + m.items.map((q, i) =>
+      '<li data-ui data-i="' + i + '" class="' + (q.off ? 'off' : '') + '"' + ' style="' + (q.col ? '--c:' + q.col + ';' : '') + (q.at ? 'left:' + q.at[0] + '%;top:' + q.at[1] + '%' : '') + '">' + (q.html || '<span>' + esc(q.label) + '</span>') + (q.val ? '<em>' + esc(q.val()) + '</em>' : '') + '</li>').join('') + '</ul>' + (m.look ? '<div class="info"></div>' : '<p class="help"></p>') + (m.foot || '');
     mark();
   }
   function mark() {
-    const m = UI.menu; if (!m || !m.items) return; const s = $('screen');
+    const m = UI.menu; if (!m || !m.items) return; const s = $('screen'); if (m.look) m.look(m.sel);
     s.querySelectorAll('[data-i]').forEach((e, i) => e.classList.toggle('sel', i === m.sel));
     const h = s.querySelector('.help'), q = m.items[m.sel]; if (h && q) h.textContent = q.help || '';
   }
@@ -108,12 +117,30 @@
     const n = m.items.length, prev = m.row ? 'left' : 'up', next = m.row ? 'right' : 'down';
     let d = 0; if (h[prev]) d = -1; if (h[next]) d = 1;
     if (m.row && !d) { if (h.up) d = -1; if (h.down) d = 1; }
+    if (m.items[0].at) d = step2(m, (h.right ? 1 : 0) - (h.left ? 1 : 0), (h.down ? 1 : 0) - (h.up ? 1 : 0));
     if (d) { m.sel = (m.sel + d + n) % n; mark(); A.sfx.ui('move'); }
     const q = m.items[m.sel];
     if (!m.row && q && q.adj && (h.left || h.right)) { q.adj(h.right ? 1 : -1); A.sfx.ui('move'); draw(); }
     if (h.pause || h.back || (h.padB && m.back)) { A.sfx.ui('back'); if (m.back) m.back(); else decide(); }
     else if (h.act ? !h.click || m.cls === 'title' : h.click && m.cls === 'title') decide();   // 余白を押して決定になるのはタイトルだけ
     return true;
+  };
+
+  // 星図の上を、押した向きにいちばん近い星へ移る
+  const step2 = (m, x, y) => {
+    if (!x && !y) return 0; const a = m.items[m.sel].at; let best = 1e9, k = m.sel;
+    m.items.forEach((q, i) => { const dx = q.at[0] - a[0], dy = (q.at[1] - a[1]) * 0.55, f = dx * x + dy * y; if (i === m.sel || f <= 0.01) return; const v = f + Math.abs(dx * y - dy * x) * 2.2; if (v < best) { best = v; k = i; } });
+    return k - m.sel;
+  };
+
+  // ───────── 惑星を置く場所 ─────────
+  UI.dim = () => UI.menu && UI.menu.dim || 0;
+  const SKY = [[0.5, 0.09], [0.565, 0.2], [0.63, 0.1], [0.695, 0.2], [0.76, 0.1]];
+  const orb = (i, x, y, r, a, sky, q) => { q = q || GK.planet(i); return { x, y, r, a, sky, type: i, land: q.land, ring: q.ring, moon: q.moon, core: q.core, glow: q.glow || 0, col: U.col(GK.STAGES[i].color) }; };
+  UI.orbs = () => {
+    const m = UI.menu; if (!m) return [];
+    if (m.cls === 'title') return SKY.map((q, i) => orb(i, q[0] * GK.X.W, q[1] * GK.X.H, Math.min(GK.X.W, GK.X.H * 1.78) * 0.018, 0.9, true)).filter(q => q.core);   // 育てた惑星は、タイトルの空に浮かぶ
+    return [...$('screen').querySelectorAll('.orb')].map(e => { const b = e.getBoundingClientRect(), i = +e.dataset.s; return orb(i, b.left + b.width / 2, b.top + b.height / 2, b.width / 2 / 1.25, +e.dataset.a || 1, false, m.orb && m.orb()); });
   };
 
   // スマホだけに出す：ゆびで動かすか、かたむけて動かすか
@@ -125,27 +152,44 @@
   UI.title = () => {
     const sv = U.save, st = GK.STAGES, first = sv.plays === 0;
     const items = [{ label: first ? 'はじめる' : sv.reached > 0 && sv.reached < 5 ? 'つづきから　' + (sv.reached + 1) + '面「' + st[sv.reached].kanji + '」' : 'はじめから', help: first ? 'すぐに とびだします' : sv.reached > 0 && sv.reached < 5 ? '前にたどりついた面から' : '1面「掠」から とびだします', act: () => GK.go(sv.reached < 5 ? sv.reached : 0) }];
-    if (sv.reached > 0) items.push({ label: 'ハイスコアに いどむ', help: '行ったことのある面をえらんで、自己ベストを ぬりかえます', act: UI.select });
-    if (!first) items.push({ label: '彗星座', help: 'できたことが、夜空の星になります（' + Object.keys(sv.ach).length + ' / ' + GK.ACH.length + '）', act: UI.ach });
+    const parts = st.reduce((a, s, i) => a + GK.planet(i).n, 0), open = GK.SKINS.map((s, i) => s.open() ? i : -1).filter(i => i >= 0);
+    items.push({ label: '面をえらぶ', help: '星と宝石をあつめて、惑星を そだてます（かけら ' + parts + ' / 20）', act: UI.select });
+    if (!first) items.push({ label: '彗星座', help: 'できたことが、夜空の星になります（' + GK.ACH.filter(a => sv.ach[a.id]).length + ' / ' + GK.ACH.length + '）', act: UI.ach });
+    if (open.length > 1) items.push({ label: 'すがた', val: () => GK.SKINS[sv.skin].name, adj: d => { sv.skin = open[(open.indexOf(sv.skin) + d + open.length) % open.length]; U.store(); GK.dress(); GK.G.p.spinV = 26; }, help: '左右で きがえます（' + open.length + ' / ' + GK.SKINS.length + '）' });
     if (I.phone()) items.push(how());
     items.push({ label: '音・画面・キー', help: '音の大きさ、ゆれや点滅、操作のキーを かえられます', act: () => UI.options(UI.title) });
     const by = GK.B.credits().map(q => q.by);
     UI.open({ cls: 'title', items, head: '<div class="logo"><i>GIRI GIRI COMET</i><h1><span>ギリギリ</span><span>コメット</span></h1><p>ちかいほど、つよくなる。</p></div>', foot: by.length ? '<p class="cred">音楽　' + esc(by.join('、')) + '</p>' : '', back: () => { UI.menu.sel = 0; mark(); } });
   };
+  const foot = (go, back) => '<div class="do">' + (go ? '<b data-ui data-do="go">' + go + '</b>' : '') + '<b data-ui data-do="back">' + back + '</b></div>';
   UI.select = () => {
-    const sv = U.save;
+    const sv = U.save, st = GK.STAGES, pl = st.map((s, i) => GK.planet(i));
     UI.open({
-      cls: 'select', row: true, sel: Math.min(sv.reached, 4), head: '<h2>どの面で ハイスコアに いどむ？<small>ギリギリで とおるほど 倍率アップ、<b>パッ</b>で 速くなるほど さらにアップ。ぶつかると 半分</small></h2>', back: UI.title,
-      items: GK.STAGES.map((s, i) => {
-        const ok = i <= sv.reached, b = sv.best[i];
-        const k = GK.rankOf(i, b), n = s.rank[k + 1];
-        return { off: !ok, col: s.color, help: !ok ? 'まだ 行ったことがありません' : b <= 0 ? 'まだ 記録がありません' : n ? 'つぎの「' + GK.RANKS[k + 1] + '」まで あと ' + GK.lifeText(n - b) : 'いちばん上の「' + GK.RANKS[k] + '」です。自己ベストを のばそう', act: () => GK.go(i, false, true), html: '<small>' + (i + 1) + '</small><b>' + (ok ? s.kanji : '？') + '</b><span>' + (ok ? s.yomi : '') + '</span><em>' + (b > 0 ? GK.RANKS[GK.rankOf(i, b)] + '<br>' + GK.lifeText(b) : '&nbsp;<br>&nbsp;') + '</em>' };
-      })
+      cls: 'select', row: true, dim: 0.965, sel: Math.min(GK.G.lastStage === undefined ? sv.reached : GK.G.lastStage, 4), head: '<h2>どの惑星へ いく？</h2>', back: UI.title,
+      items: st.map((s, i) => {
+        const ok = i <= sv.reached;
+        return { off: !ok, col: s.color, act: () => GK.go(i, false, true), html: '<i class="orb" data-s="' + i + '" data-a="' + (ok ? 1 : 0.35) + '"></i><b>' + (ok ? s.kanji : '？') + '</b><small>' + '◆'.repeat(pl[i].n) + '◇'.repeat(4 - pl[i].n) + '</small>' };
+      }),
+      look(i) {
+        const s = st[i], q = pl[i], ok = i <= sv.reached, k = GK.rankOf(i, sv.best[i]), nx = s.rank[k + 1], sk = GK.SKINS[i + 1];
+        const v = [q.core ? 'できた' : 'まだ', q.landN + ' / ' + q.landT, q.ringN + ' / ' + q.ringT, q.moon ? 'できた' : 'まだ'];
+        $('screen').querySelector('.info').innerHTML = !ok ? '<p class="lead">まだ 行けません</p><p>' + i + '面「' + st[i - 1].kanji + '」を クリアすると ひらきます</p>' + foot('', 'もどる')
+          : '<p class="lead"><b style="color:' + s.color + '">' + esc(s.planet) + '</b>　' + (i + 1) + '面「' + s.yomi + '」<span>' + (sv.best[i] > 0 ? '自己ベスト ' + GK.lifeText(sv.best[i]) + '（' + GK.RANKS[k] + '）' + (nx ? '　つぎまで あと ' + GK.lifeText(nx - sv.best[i]) : '') : 'まだ 記録がありません') + '</span></p><ul class="parts">'
+          + GK.PARTS.map((r, n) => '<li class="' + (q.has[n] ? 'on' : '') + '"><b>' + r.name + '</b><span>' + r.how(i) + '</span><em>' + v[n] + '</em></li>').join('') + '</ul><p>' + (q.n === 4 ? '惑星が 完成！　すがた「' + sk.name + '」を つかえます' : '4つ そろうと 惑星が完成し、すがた「' + sk.name + '」を もらえる') + '</p>' + foot('この惑星へ', 'もどる');
+      }
     });
   };
+  // 彗星座：線がつながり、頭と尾がそろうと、彗星の絵が浮かびあがる
   UI.ach = () => {
-    const sv = U.save;
-    UI.open({ cls: 'ach', head: '<h2>彗星座</h2>', back: UI.title, items: GK.ACH.map(a => ({ html: '<span>' + (sv.ach[a.id] ? '★ ' : '☆ ') + a.name + '</span>', help: a.hint + (sv.ach[a.id] ? '（できた！）' : ''), act: UI.title })) });
+    const sv = U.save, A0 = GK.ACH, on = a => !!sv.ach[a.id], xy = a => [(a.x - 0.585) / 0.375 * 100, (a.y - 0.235) / 0.53 * 100], n = A0.filter(on).length;
+    const HEAD = [0, 1, 2, 3, 4], TAIL = [0, 5, 6, 7, 9, 11, 13, 15, 14, 12, 10, 8, 4], done = l => l.filter(i => on(A0[i])).length, poly = (l, c) => '<polygon class="' + c + (done(l) === l.length ? ' on' : '') + '" points="' + l.map(i => xy(A0[i]).join(',')).join(' ') + '"/>';
+    const tn = TAIL.slice(1, -1), all = n === A0.length;
+    UI.open({
+      cls: 'ach', dim: 0.965, back: UI.title, head: '<h2>彗星座<small>' + n + ' / ' + A0.length + '　頭 ' + done(HEAD) + ' / 5　尾 ' + done(tn) + ' / 11</small></h2>',
+      pre: '<svg viewBox="0 0 100 100" preserveAspectRatio="none">' + poly(TAIL, 'tail') + poly(HEAD, 'head') + GK.ACH_LINES.map(([a, b]) => { const p = xy(A0[a]), q = xy(A0[b]); return '<line class="' + (on(A0[a]) && on(A0[b]) ? 'on' : '') + '" x1="' + p[0] + '" y1="' + p[1] + '" x2="' + q[0] + '" y2="' + q[1] + '"/>'; }).join('') + '</svg>',
+      items: A0.map(a => ({ at: xy(a), html: '<i class="' + (on(a) ? 'on' : '') + '"></i>', act: () => { } })),
+      look(i) { const a = A0[i]; $('screen').querySelector('.info').innerHTML = '<p class="lead"><b>' + a.name + '</b>　' + a.hint + '<span>' + (on(a) ? 'できた' : 'まだ') + '</span></p><p>' + (all ? '彗星座が 完成！　すがた「すいせいの王」を つかえます' : 'ぜんぶ ともすと 彗星が完成し、すがた「すいせいの王」を もらえる') + '</p>' + foot('', 'もどる'); }
+    });
   };
   UI.options = back => {
     const o = U.save.opt, cyc = (k, n, f) => (d, wrap) => { o[k] = wrap ? (o[k] + 1) % n : U.clamp(o[k] + d, 0, n - 1); U.store(); if (f) f(); };
@@ -207,19 +251,21 @@
     const items = d.attack ? [retry, { label: '面をえらぶ', act: ok(() => { GK.toTitle(); UI.select(); }) }, next] : [next, retry];
     const m = {
       cls: 'result', t: 0, shown: false, sel: 0,
+      // 今回あつめた分が、その場で惑星に埋まっていく
+      orb: () => { const k = U.smooth(0.1, 1.6, m.age = (m.age || 0) + 1 / 60), a = d.p0, b = d.p1, late = k > 0.6; return { core: b.core, land: U.lerp(a.land, b.land, k), ring: U.lerp(a.ring, b.ring, k), moon: late ? b.moon : a.moon, glow: b.land > a.land ? 1.4 * Math.sin(k * Math.PI) : 0 }; },
       update(dt, h) {
         m.t += dt;
         if (!m.shown && (h.act || h.pause || h.back || h.click)) m.t = 9;
         const k = 1 - Math.pow(1 - U.sat(m.t / 0.9), 3);
         const q = (id, v) => { const e = $(id); if (e) e.textContent = v; };
-        q('r1', life(d.score * k)); q('r2', life(d.risk * k) + '（' + Math.floor(d.just * k) + '回）'); q('r3', '×' + (1 + (d.mul - 1) * k).toFixed(1)); q('r4', Math.floor(d.stars * k) + ' / ' + d.starTotal); q('r5', d.hits === 0 ? 'むきず！' : d.hits + ' 回');
+        q('r1', life(d.score * k)); q('r2', life(d.risk * k) + '（' + Math.floor(d.just * k) + '回）'); q('r3', '×' + (1 + (d.mul - 1) * k).toFixed(1)); q('r4', Math.floor(d.stars * k) + ' / ' + d.starTotal + (d.fs && k >= 1 ? '　×' + GK.P.full.star : '')); q('r6', Math.floor(d.gems * k) + ' / ' + d.gemTotal + (d.fg && k >= 1 ? '　×' + GK.P.full.gem : '')); q('r5', d.hits === 0 ? 'むきず！' : d.hits + ' 回');
         if (!m.shown) { if (m.t > 1.0) { m.shown = true; m.t = 1; m.items = items; $('screen').classList.add('done'); $('screen').querySelector('.rank').classList.add('on'); mark(); A.sfx.smash(true); if (d.rank >= 2) A.sfx.cheer(1.4); if (GK.onRank) GK.onRank(); } return; }
         const v = h.left || h.up ? -1 : h.right || h.down ? 1 : 0; if (v) { m.sel = (m.sel + v + items.length) % items.length; mark(); A.sfx.ui('move'); }
         if (m.t > 1.25 && h.act && !h.click) decide();
       }
     };
-    UI.menu = m; const s = $('screen'); s.className = 'on result';
-    s.innerHTML = '<div class="rbox"><div class="rk">' + st.kanji + '</div><table>' + row('ちぢんだ寿命', 'r1') + row('ギリギリの かせぎ', 'r2') + row('さいこう倍率', 'r3') + row('星', 'r4') + row('ぶつかった', 'r5') + '</table><div class="rank" data-r="' + d.rank + '">' + GK.RANKS[d.rank]
+    UI.menu = m; document.body.dataset.m = 'result'; const s = $('screen'); s.className = 'on result';
+    s.innerHTML = '<div class="rbox"><div class="rk"><i class="orb" data-s="' + d.stage + '"></i><b>' + esc(st.planet) + '</b><small>' + (d.p1.n > d.p0.n ? 'あたらしい かけら：' + GK.PARTS.filter((r, i) => d.p1.has[i] && !d.p0.has[i]).map(r => r.name).join('、') : 'かけら ' + d.p1.n + ' / 4') + '</small></div><table>' + row('ちぢんだ寿命', 'r1') + row('ギリギリの かせぎ', 'r2') + row('さいこう倍率', 'r3') + row('星', 'r4') + row('宝石', 'r6') + row('ぶつかった', 'r5') + '</table><div class="rank" data-r="' + d.rank + '">' + GK.RANKS[d.rank]
       + '<small>' + (d.best ? '自己ベスト こうしん！　＋' + life(d.score - d.old) : d.old > 0 ? '自己ベスト ' + life(d.old) + ' まで あと ' + life(d.old - d.score) : 'はじめての 記録！') + (nx ? '<br>つぎの「' + GK.RANKS[d.rank + 1] + '」まで あと ' + life(nx - d.score) : '') + '</small></div></div><p class="memo">' + esc(st.memo) + '<small>' + esc(st.ref) + '</small></p><ul class="go">'
       + items.map((q, i) => '<li data-ui data-i="' + i + '">' + q.label + '</li>').join('') + '</ul>';
     I.release();
