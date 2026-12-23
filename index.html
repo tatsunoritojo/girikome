@@ -4,7 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>ギリギリコメット</title>
-<meta name="description" content="ちかいほど、つよくなる。1ボタンの3D彗星アクション">
+<meta name="description" content="障害物をギリギリでかわして、縮んだ寿命を競おう。ぎゅっとためて、離すと一気に加速。スマホやPCのブラウザで遊べる全5面の3Dアクション。">
+<meta name="theme-color" content="#15132c">
+<meta name="apple-mobile-web-app-title" content="ギリコメ">
+<link rel="canonical" href="https://girikome.tatsunoritojo.com/">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="ギリギリコメット">
+<meta property="og:url" content="https://girikome.tatsunoritojo.com/">
+<meta property="og:title" content="ギリギリコメット">
+<meta property="og:description" content="障害物をギリギリでかわして、縮んだ寿命を競おう。ぎゅっとためて、離すと一気に加速。スマホやPCのブラウザで遊べる全5面の3Dアクション。">
+<meta property="og:image" content="https://girikome.tatsunoritojo.com/og-canyon.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="朝日の射す峡谷を飛ぶもち星。ギリギリコメット「縮んだ寿命が、スコア。」">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ギリギリコメット">
+<meta name="twitter:description" content="障害物をギリギリでかわして、縮んだ寿命を競おう。ぎゅっとためて、離すと一気に加速。スマホやPCのブラウザで遊べる全5面の3Dアクション。">
+<meta name="twitter:image" content="https://girikome.tatsunoritojo.com/og-canyon.jpg">
+<meta name="twitter:image:alt" content="朝日の射す峡谷を飛ぶもち星。ギリギリコメット「縮んだ寿命が、スコア。」">
 <style>
 :root{--u:min(1vw,1.78vh);--ac:#ff9a4d;--g:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI","YuGothic","Meiryo",sans-serif;--m:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","MS PMincho",serif}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -53,7 +76,7 @@ i,em{font-style:normal}
 #starbox b{font-size:calc(var(--u)*3.15);font-weight:900}
 #starbox small{display:block;font-size:calc(var(--u)*1.35);color:#fff}
 #starbox #gem-n{margin-top:.3em;font-size:calc(var(--u)*1.65);color:#8dffd0}
-#btn-pause{display:none;position:fixed;right:calc(var(--u)*2);top:calc(var(--u)*9);width:52px;height:52px;border:0;border-radius:50%;background:rgba(10,10,30,.45);color:#fff;font-size:20px;z-index:5}
+#btn-pause{display:none;position:fixed;right:calc(var(--u)*2 + env(safe-area-inset-right));top:calc(var(--u)*9 + env(safe-area-inset-top));width:52px;height:52px;border:0;border-radius:50%;background:rgba(10,10,30,.45);color:#fff;font-size:20px;z-index:5}
 body.touch:not(.menu) #hud.on ~ #btn-pause{display:block}
 
 /* 文字ポップ */
@@ -286,7 +309,7 @@ body[data-m=title] #constel.on{opacity:.34}
   #hud{font-size:min(3.65vw,2.15vh)}
   #hud small,#combo em{font-size:min(2.96vw,1.8vh)}
   #hearts{max-width:48vw;line-height:1.2;overflow-wrap:anywhere}
-  #btn-pause{left:2vw;right:auto;top:10vh;width:38px;height:38px}
+  #btn-pause{left:2vw;right:auto;top:calc(10vh + env(safe-area-inset-top));width:44px;height:44px}
   #score{max-width:48vw}
   #combo{max-width:52vw}
   #starbox{max-width:42vw}
@@ -310,8 +333,8 @@ body[data-m=title] #constel.on{opacity:.34}
   .title .cred{font-size:min(2.7vw,1.53vh);bottom:max(2.4vh,env(safe-area-inset-bottom))}
   #constel{top:1%;right:5%;width:48%;height:17%}
   #screen:is(.stars,.select){--z:min(1.85vw,1.06vh)}
-  #screen:is(.stars,.select) h2{top:6.6%;font-size:min(5.4vw,3.3vh)}
-  :is(.stars,.select) .back{top:6.6%;font-size:min(4vw,2.4vh)}
+  #screen:is(.stars,.select) h2{top:max(6.6%,env(safe-area-inset-top) + 22px);font-size:min(5.4vw,3.3vh)}
+  :is(.stars,.select) .back{top:max(6.6%,env(safe-area-inset-top) + 22px);font-size:min(4vw,2.4vh)}
   .stars .portrait,.select .globe{left:50%;top:25.5%;width:min(50vw,25vh)}
   #screen:is(.stars,.select) .info{width:87%;left:6.5%;top:59%;font-size:min(4.18vw,2.27vh)}
   .stars .info h3{font-size:2.45em}
@@ -336,6 +359,9 @@ body[data-m=title] #constel.on{opacity:.34}
   #screen.result .go{font-size:min(3.55vw,2vh);max-width:98vw;gap:.4em}
   #screen.result .go li{font-size:1em;padding:.6em .8em;white-space:nowrap}
 }
+/* 背景は全面、スコアやハートはカメラとホームバーの内側に収める。 */
+#hud > div{margin:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#hud #prog{margin-inline:0}
 #fatal{display:none;position:fixed;inset:0;z-index:20;padding:6vmin;background:#12081c;cursor:auto;-webkit-user-select:text;user-select:text}
 #fatal.on{display:block}
 #fatal pre{margin-top:1.4em;white-space:pre-wrap;font:13px/1.6 monospace;color:#ffd8a0}
@@ -373,18 +399,18 @@ window.addEventListener('error', function (e) {
 }, true);
 </script>
 <!-- file:// のダブルクリックで動くように、ふつうの script として順番に読む -->
-<script src="js/util.js"></script>
+<script src="js/util.js?v=stars1"></script>
 <script src="js/params.js"></script>
-<script src="js/shaders.js"></script>
-<script src="js/gfx.js"></script>
+<script src="js/shaders.js?v=stars1"></script>
+<script src="js/gfx.js?v=stars1"></script>
 <script src="js/stars.js"></script>
 <script src="bgm/list.js"></script>
 <script src="js/bgm.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/world.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/view.js"></script>
-<script src="js/game.js"></script>
+<script src="js/audio.js?v=stars1"></script>
+<script src="js/world.js?v=stars1"></script>
+<script src="js/fx.js?v=stars1"></script>
+<script src="js/ui.js?v=stars1"></script>
+<script src="js/view.js?v=stars1"></script>
+<script src="js/game.js?v=stars1"></script>
 </body>
 </html>

@@ -151,4 +151,12 @@ try {
   assert.doesNotMatch(log, /エラー|時間切れ/);
   assert.deepEqual(await page.evaluate(() => [GK.X.gl.getError(), GK.X.missing, document.querySelector('#fatal pre').textContent]), [0, [], '']);
   assert.deepEqual(errors, []);
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  await phone.goto(url);
+  await phone.locator('.title [data-i="0"]').tap();
+  await phone.locator('#hint.move').waitFor();
+  assert.match(await phone.locator('#hint').textContent(), /左がわ/);
+  await phone.locator('#btn-pause').tap();
+  await phone.locator('.pause').waitFor();
+  console.log('タップで始めた直後の操作説明と一時停止を確認');
 } finally { await browser.close(); }

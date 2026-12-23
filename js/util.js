@@ -178,13 +178,17 @@ window.GK = window.GK || {};
       }
     });
     addEventListener('pointerdown', e => {
+      // メニューをタップして始めたときも、最初からタッチ用の説明と一時停止を出す。
+      const touch = e.pointerType === 'touch';
+      if (touch) {
+        I.touch = true; I.pointer = false;
+        if (GK.onTouch) GK.onTouch();
+      }
       if (e.target && e.target.closest && e.target.closest('[data-ui]')) return;   // ボタン類は DOM 側で処理
       I.any = true; I.click = true;
-      if (e.pointerType === 'touch') {
-        I.touch = true; I.pointer = false;
+      if (touch) {
         if (!Q.on && !steer && e.clientX < innerWidth * 0.62) steer = { id: e.pointerId, x: e.clientX, y: e.clientY };   // かたむき操作のときは、画面のどこを押しても「ギュッ」
         else { touchHold.add(e.pointerId); queue.push('act'); }
-        if (GK.onTouch) GK.onTouch();
         return;
       }
       setM(e);
