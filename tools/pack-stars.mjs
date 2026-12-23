@@ -45,7 +45,9 @@ function pack(id) {
   const nodes = root.children.map(i => {
     const n = g.nodes[i];
     assert(!n.children && !n.matrix && !n.rotation);
-    return { round: ctl.keep_round.includes(n.name), pos: n.translation, show: ctl.show[n.name], tracks: {} };
+    // 選択画面だけ、輪郭線と描き込まれたハイライトを照明に置き換える。
+    const ink = /_(outline|line|glints)$/.test(n.name);
+    return { round: ctl.keep_round.includes(n.name), ink: ink || undefined, pos: n.translation, show: ctl.show[n.name], tracks: {} };
   });
   for (const clip of g.animations) {
     assert(ctl.clips[clip.name]);

@@ -18,6 +18,11 @@ try {
   const ready = id => page.waitForFunction(id => GK.Stars.status(GK.Stars.list.find(s => s.id === id)) === 'ready', id);
   const pick = i => page.locator('.stars [data-i="' + i + '"]');
   const open = () => page.locator('.title [data-i="1"]').click();
+  const visible = async selector => {
+    const item = page.locator(selector);
+    await item.waitFor();
+    assert.equal(await item.evaluate(e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)', '選択中の模型を背景色で隠さない');
+  };
   const save = () => page.evaluate(() => localStorage.getItem('girikome.v1'));
   const usable = () => page.evaluate(() => GK.Stars.list.filter(s => s.open()).map(s => s.id).join(''));
   await page.goto(url);
@@ -28,6 +33,7 @@ try {
   await open();
   await page.keyboard.press('ArrowRight');
   await ready('B');
+  await visible('.stars .row li.sel');
   await page.keyboard.press('ArrowUp');
   await page.waitForFunction(() => GK.UI.menu.turn > 3);
   await page.keyboard.press('Space');
@@ -105,9 +111,16 @@ try {
     return [...down, X.q, X.msaa];
   }), [.5, false, 1, true]);
   await page.locator('.title [data-i="2"]').click();
-  await page.locator('.select .orb').first().waitFor();
+  await visible('.select .row li.sel');
+  assert.equal(await page.locator('.select .row .orb').count(), 5);
   await page.waitForFunction(() => ['earth_daymap', 'earth_clouds', 'mars', 'mercury', 'jupiter', 'neptune', 'stars_milky_way'].every(GK.X.mapReady));
   await shot('planets');
+  const globe = page.locator('.select .globe');
+  for (let i = 0; i < 5; i++) {
+    await page.locator('.select [data-i="' + i + '"]').hover();
+    assert.equal(await globe.getAttribute('data-s'), String(i));
+    assert.equal(await page.locator('.select [data-do="go"]').count(), i === 0 ? 1 : 0);
+  }
   await page.keyboard.press('Escape');
   await page.locator('.title [data-i="0"]').click();
   // F2 の自動走行は音を消す。この区間では音を有効にし、進路だけを補助する。

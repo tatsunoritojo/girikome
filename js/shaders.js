@@ -335,121 +335,91 @@ void main(){
   o=vec4(min(col,vec3(24.)),alpha);
 }`];
 
-  // 星の展示。背景の上、自機の下に軌道と光の粒を置く。
+  // 見出しの背後は暗く保ち、地球と展示中の星に光を集める。
   SH.showcase = [FSQ, HEAD + NOISE + `
 in vec2 vUv; out vec4 o;
 uniform vec4 uHero; uniform float uTime,uArrival; uniform int uScene; uniform vec3 uAccent;
-float twinkle(vec2 p,float seed){
-  vec2 id=floor(p), uv=fract(p)-.5;
-  float h=h21(id+seed);
-  vec2 d=abs(uv+.55*(vec2(h,h21(id+9.))-.5));
-  float r=length(d), s=.5+.5*sin(6.28*h+uTime*(1.+h));
-  float k=(.05+.11*s)*smoothstep(.65,1.,h21(id-3.));
-  return (1.-smoothstep(.0,.012+k*.18,r))*.75+max(0.,k-r)*max(0.,k*.08-d.x*d.y*12.)*1700.;
-}
 uniform sampler2D tSky,tEarth,tCloud;
 vec3 heavens(vec2 q,float t){
-  vec2 uv=vec2(.4+.26*q.x+.11*q.y-.0009*t,.51-.27*q.y+.13*q.x);
-  vec3 nebula=texture(tSky,uv).rgb;
-  float mist=fbm(q*2.+vec2(.013*t,2.));
-  float light=exp(-sq((q.y-q.x*.34+.46-.68*mist)*2.1));
-  vec3 c=mix(vec3(.003,.009,.055),vec3(.018,.061,.21),mist);
-  c+=nebula*nebula*vec3(.69,1.23,2.3)+light*(.018+.27*mist*mist)*vec3(.33,.32,1.1);
-  c+=vec3(.6,.83,1.4)*twinkle(q*17.,.2);
+  vec2 uv=vec2(.39+.25*q.x+.105*q.y-.00044*t,.52-.24*q.y+.12*q.x);
+  vec3 sky=texture(tSky,uv).rgb;
+  vec3 c=vec3(.0016,.0034,.007)+sky*sky*vec3(.54,.68,.92);
+  vec2 grid=q*33., id=floor(grid);
+  vec2 st=fract(grid)-.2-.6*vec2(h21(id+6.),h21(id+2.));
+  float h=h21(id), a=smoothstep(.68,1.,h)*(.72+.28*sin(.97*t+h*104.));
+  c+=a*mix(vec3(.42,.58,.82),vec3(1.,.84,.64),h21(id+4.))*(exp(-dot(st,st)*1450.)+.021*exp(-dot(st,st)*46.));
   return c;
 }
-// 沿面をかすめて飛ぶ。地球の回転と雲の移動を分け、地平線に朝日を置く。
-vec3 dawn(vec2 q,float t,vec3 sky){
-  vec2 center=vec2(.38,-1.89);
-  float radius=1.73;
+// 地平線をまたぐ斜光。雲と地表を別の速さで動かす。
+vec3 earth(vec2 q,float t,vec3 sky,float asp){
+  bool tall=asp<=1.;
+  float radius=tall?max(.91,2.14*asp):1.56;
+  vec2 center=vec2(.52*asp,(tall?.117:.072)-radius);
   vec2 d=q-center;
-  float r=length(d), h=r-radius, u=clamp((q.x+.25)*1.4,0.,1.);
-  vec3 sun=normalize(vec3(-.3,.89,-.8));
-  vec3 c=sky+vec3(.004,.068,.15)*exp(-max(0.,h)*2.);
-  float dist=length(q-vec2(-.11,-.23));
-  vec3 air=mix(vec3(.10,.32,1.24),vec3(.07,.78,1.35),u);
-  c+=air*(.17*exp(-max(0.,h)*3.)+.61*exp(-abs(h)*27.));
-  c+=vec3(.6,.19,.075)*exp(-dist*4.5);
-  if(h<.0){
+  float r=length(d), h=r-radius;
+  vec2 sun=vec2(-.205*asp,sqrt(max(.01,radius*radius-sq(.205*asp))));
+  vec2 v=d-sun;
+  float s=length(v);
+  vec3 air=mix(vec3(.048,.28,.82),vec3(.84,.42,.16),exp(-s*6.));
+  vec3 c=sky*(.2+.8*smoothstep(.03,.4,h));
+  if(h>0.){
+    c+=air*(.24*exp(-63.*h)+.047*exp(-12.*h));
+  }else{
     vec3 n=vec3(d/radius,sqrt(max(0.,1.-sq(r/radius))));
     vec2 j=mat2(.87,.493,-.493,.87)*n.xy;
-    vec2 uv=vec2(atan(j.x,n.z)/6.28318+.9+.0017*t,.5-asin(clamp(j.y,-1.,1.))/3.14159);
-    vec3 land=texture(tEarth,uv).rgb;
-    float cloud=texture(tCloud,uv+vec2(.0009*t,.0)).r;
-    float light=max(dot(n,sun),.0);
-    vec3 sea=vec3(.001,.009,.047)+vec3(.014,.085,.31)*light;
-    sea+=land*land*vec3(.24,.64,.95)*(.2+1.8*light);
-    sea+=smoothstep(.09,.92,cloud)*vec3(.55,.77,1.)*(.055+1.24*light);
-    c=sea+air*pow(1.-n.z,4.)*.82;
+    vec2 uv=vec2(atan(j.x,n.z)/6.28318+.9+.0013*t,.5-asin(clamp(j.y,-1.,1.))/3.14159);
+    vec3 ground=texture(tEarth,uv).rgb;
+    float cloud=texture(tCloud,uv+vec2(.0008*t,.0)).r;
+    float light=max(0.,dot(n,normalize(vec3(sun/radius,-1.3))));
+    vec3 blue=vec3(.005,.024,.06)+ground*ground*vec3(.37,.72,1.1);
+    vec3 sea=blue+smoothstep(.02,.94,cloud)*vec3(.54,.71,.87);
+    sea*=.014+.92*light*light;
+    sea+=vec3(.002,.003,.008)+vec3(.009,.047,.14)*pow(1.-n.z,3.);
+    c=sea+air*pow(1.-n.z,9.)*.54;
   }
-  c+=vec3(.48,1.61,1.89)*exp(-abs(h)*146.);
-  c+=vec3(1.85,.72,.27)*exp(-dist*11.)+vec3(2.,1.7,.98)*exp(-dist*47.);
+  c+=mix(vec3(.39,1.14,2.1),vec3(2.2,1.28,.69),exp(-s*5.))*exp(-abs(h)*296.);
+  c+=vec3(.25,.105,.046)*exp(-s*6.)+vec3(1.95,.75,.23)*exp(-s*34.);
+  c+=vec3(6.,4.,2.)*exp(-s*115.)+vec3(.41,.24,.075)*exp(-abs(v.y)*430.-abs(v.x)*7.);
   return c;
 }
-vec3 flightTrail(vec2 p,float t){
-  float x=max(p.x,0.), y=p.y-.71*x+.068*x*x;
-  float a=smoothstep(.06,.83,x);
-  float speed=t*6.-x*3.;
-  vec3 c=vec3(0.);
-  for(int i=0;i<5;i++){
-    float k=float(i)-2.;
-    float z=y+k*(.095+.039*x)+.035*sin(speed+k);
-    float v=smoothstep(.06,1.,.52+.47*cos(speed*.6+k*3.));
-    float w=(.10+.08*v)*exp(-.28*x)/(1.+abs(k));
-    c+=mix(uAccent*1.45,vec3(1.7,1.05,.45),v)*(.67*exp(-sq(z/w))+.29*exp(-abs(z)*9.));
-  }
-  return a*c+vec3(1.65,.88,.38)*a*twinkle(vec2(x-.96*t,y)*4.,.7)*exp(-y*y*1.5);
-}
-float ring(float d,float width){return 1.-smoothstep(width,width+fwidth(d),abs(d));}
-vec3 dial(vec2 p,float t){
-  float r=length(p);
-  float angle=atan(p.y,p.x)/6.283185+.018*t;
-  float ticks=abs(fract(angle*72.)-.5);
-  float large=abs(fract(angle*12.+.41667)-.5);
-  vec3 fine=vec3(.18,.42,.98);
-  vec3 gold=vec3(1.34,.87,.38);
-  vec3 c=fine*(.30*ring(r-1.29,.003)+.2*ring(r-1.56,.002));
-  c+=gold*(ring(r-1.39,.0035)*.46+smoothstep(.42,.5,ticks)*ring(r-1.34,.018)*.71);
-  c+=gold*ring(r-1.34,.056)*(1.-smoothstep(.0,.016,large));
-  for(int i=0;i<3;i++){
-    float phase=6.283185*(float(i)/3.-.018*t+.07);
-    vec2 v=vec2(cos(phase),sin(phase));
-    vec2 a=abs(p-1.39*v);
-    c+=gold*(exp(-length(a)*14.)*.5+1.-smoothstep(.055,.075,a.x+a.y*.72));
-  }
-  return c;
+// 彗星の尾。細い光の筋と、少し曲がって広がる塵の層を分ける。
+vec3 trail(vec2 p,float t){
+  vec2 v=mat2(.832,-.555,.555,.832)*p;
+  float r=length(p), x=max(0.,v.x), y=v.y;
+  vec3 hue=mix(vec3(1.35,.78,.36),uAccent,.24);
+  vec3 c=hue*(.038*exp(-r*10.)+.54*exp(-r*88.));
+  float a=exp(-x*3.8)*smoothstep(-.003,.003,v.x);
+  float noise=vn(vec2(x*16.-t*1.25,y*295.));
+  float band=y+.17*x*x;
+  c+=hue*a*exp(-sq(band/(.003+x*.051)))*(.32+.73*noise);
+  c+=vec3(.48,.72,1.)*a*exp(-sq(y/(.0016+.025*x)))*(.45+.45*noise);
+  c+=hue*a*1.68*exp(-abs(band)*1130.);
+  return c+vec3(8.,6.,4.)*exp(-r*396.);
 }
 void main(){
   vec2 p=(vUv*2.-1.-uHero.xy)/uHero.zw;
-  float t=uTime, r=length(p), asp=uHero.w/uHero.z;
+  float t=uTime,r=length(p),asp=uHero.w/uHero.z;
   vec2 q=(vUv-.5)*vec2(asp,1.);
-  vec3 c=vec3(0.);
-  float a=1.;
-  if(uScene==4){ o=vec4(heavens(q,t),1.); return; }
-  if(uScene==2){
-    c=heavens(q*1.14,t)*.65;
-    c+=vec3(.005,.017,.049)+uAccent*.09*exp(-.56*r*r)+dial(p,t);
-    c+=vec3(.015,.062,.15)*exp(-sq((q.y+.37-q.x*.1)*12.));
-    float wave=1.-sq(1.-uArrival);
-    float rays=pow(.5+.5*cos(atan(p.y,p.x)*16.+.4),18.);
-    float sparks=exp(-sq((r-.74-wave*.89)*7.))*rays;
-    c+=(uAccent+.18)*sparks*(1.-uArrival)*2.;
-    c+=.34*uAccent*exp(-sq((r-.54-wave*.82)*25.))*(1.-uArrival);
-  }else if(uScene==1){
-    c=dawn(q,t,heavens(q,t));
-    c+=flightTrail(p,t);
-    vec2 drift=vec2(q.x-.83*q.y,q.y+.56*q.x)*vec2(1.,10.);
-    vec2 track=fract(drift+vec2(.9*t,0.));
-    float dust=(1.-smoothstep(.004,.019,abs(track.y-.5)))*pow(1.-track.x,14.);
-    c+=vec3(.56,.81,.93)*dust*smoothstep(.0,.26,q.y+.1);
-    c+=vec3(.56,.81,1.25)*twinkle(q*6.+vec2(-.014*t),3.)*.81;
+  if(uScene==1){
+    vec3 c=earth(q,t,heavens(q,t),asp);
+    vec2 delta=p*uHero.w*.5+vec2(.021,.014)*sin(t*.31)-vec2(.26,.173)*pow(1.-uArrival,3.);
+    c+=trail(delta,t);
+    float shade=asp<=1.?smoothstep(.32,.58,vUv.y):smoothstep(.08,.73,vUv.x);
+    shade*=smoothstep(.018,.142,vUv.y);
+    o=vec4(c*(.22+.78*shade),1.);
+  }else if(uScene==2 || uScene==4){
+    vec3 c=heavens(q*1.08,t);
+    float k=asp<=1.?vUv.y:1.-vUv.x;
+    c*=.26+.74*smoothstep(.27,.63,k);
+    c+=vec3(.006,.016,.025)*exp(-sq(length(q-vec2(-.15*asp,.1))*2.1));
+    if(uScene==2){
+      c+=mix(vec3(.22,.29,.38),uAccent,.33)*(.055+.065*(1.-uArrival))*exp(-.67*r*r);
+    }
+    o=vec4(c,1.);
   }else{
-    a=.35*smoothstep(.92,3.,r);
-    c=vec3(.009,.008,.045)*a;
+    float a=.35*smoothstep(.92,3.,r);
+    o=vec4(vec3(.009,.008,.045)*a+exp(-r*r*1.8)*(.54*uAccent+.08),a);
   }
-  c+=exp(-r*r*1.8)*(.54*uAccent+.08);
-  c+=vec3(1.7,1.35,.73)*twinkle(p*1.76+vec2(-.14*t,.04*t),.4)*(1.-smoothstep(1.6,2.8,r));
-  o=vec4(c,a);
 }`];
 
   // 1本の頂点バッファから通常形と6個までの形状キーを合成する。
@@ -495,12 +465,27 @@ void main(){
 }`, HEAD + `
 in vec3 vColor,vN,vView; out vec4 o;
 uniform vec4 uBase,uMat,uTint; uniform vec3 uEmit,uRim,uSkyC,uSun;
-uniform float uMirror,uFlash,uPower,uLocked;
+uniform float uMirror,uFlash,uPower,uLocked,uStudio;
 void main(){
   vec3 N=normalize(vN), V=normalize(vView);
   float facing=clamp(dot(N,V),0.,1.), edge=pow(1.-facing,3.);
   vec3 c=uBase.rgb*vColor;
-  if(uMat.x>=0.){
+  if(uStudio>.5){
+    // 選択画面は上方からの主光と青い反射光で立体を見せる。
+    vec3 L=normalize(vec3(-.72,.77,.42));
+    float f=dot(N,L),key=smoothstep(-.29,1.,f);
+    vec3 base=mix(c,uTint.rgb*dot(c,vec3(.34,.55,.11))*1.4,uTint.a);
+    vec3 light=vec3(.125,.15,.19)+key*vec3(.81,.76,.66);
+    c=base*light;
+    if(uMat.x>=0.){
+      float gloss=pow(max(dot(N,normalize(L+V)),0.),mix(95.,16.,uMat.x));
+      c+=vec3(1.,.91,.77)*gloss*(.10+.12*uMat.y+.09*uMat.z);
+      c+=vec3(.13,.24,.37)*pow(max(dot(N,normalize(vec3(.78,-.5,-.34))),0.),3.);
+      c+=vec3(.41,.56,.69)*edge*(.35+.65*key);
+      c+=uEmit*.21;
+    }else c=base*(.35+light*.47);
+    c=mix(c,vec3(dot(c,vec3(.22,.67,.11))),.13);
+  }else if(uMat.x>=0.){
     // 柔らかな主光と色のついた反射光。暗い面でも顔・背中の印はつぶさない。
     vec3 L=normalize(vec3(-.52,.84,.68)+V*.33+uSun*.18);
     float key=smoothstep(-.48,.95,dot(N,L)), metal=uMat.y;
@@ -514,7 +499,7 @@ void main(){
     c+=uEmit*.75+albedo*uPower*.35;
   }
   c=mix(c,vec3(1.8,.76,.52),uFlash*.58);
-  c=mix(c,vec3(.018,.041,.11)+vec3(.04,.09,.19)*dot(c,vec3(.25,.6,.15)),uLocked);
+  c=mix(c,vec3(.018,.024,.031)+vec3(.12,.14,.16)*dot(c,vec3(.25,.6,.15)),uLocked);
   o=vec4(c,uBase.a*(uMirror>.5?.42:1.));
 }`];
 
@@ -695,7 +680,7 @@ layout(location=0) in vec2 aP; uniform vec4 uB; out vec2 vQ;
 void main(){ vQ=aP*1.95; gl_Position=vec4(uB.xy+aP*uB.zw,0.,1.); }`, HEAD + NOISE + `
 in vec2 vQ; out vec4 o; uniform int uT; uniform vec4 uK,uM; uniform vec3 uC;
 vec4 over(vec4 a,vec4 b){ return b+a*(1.-b.a); }
-uniform sampler2D tMap,tCloud; uniform float uMapOn,uCloudOn;
+uniform sampler2D tMap,tCloud; uniform float uMapOn,uCloudOn,uChart;
 vec3 skin(vec3 p,float lat,float t){
   vec2 uv=vec2(atan(p.x,p.z)/6.283185+.5,.5-lat/3.14159);
   vec3 surface=texture(tMap,uv).rgb;
@@ -714,20 +699,35 @@ void main(){
   float gap=smoothstep(.0,.03,abs(er-1.56)), ln=1.-smoothstep(.0,ew*1.6,abs(er-1.55));
   vec3 rc=mix(vec3(.30,1.,.72),vec3(.85,1.,.94),.5+.5*sin(er*46.))*(.55+.45*smoothstep(-1.6,1.6,-q.x+q.y));
   vec4 ring=vec4(rc,1.)*band*gap*on*.92+vec4(vec3(.6),.6)*ln*(1.-on)*.32; bool front=e.y<0.;
-  // 月：そろうまでは、通り道だけを点線で見せる
+  if(uChart>.5){
+    // 獲得済みの輪だけを浮かべ、地形を隠すガイドはリザルトだけに出す。
+    float dens=(.38+.22*vn(vec2(er*218.,float(uT)))+.12*sin(er*69.))*gap*band*on;
+    ring=vec4(vec3(.83,.77,.69)*(.66-.25*q.x),1.)*dens;
+    L=normalize(vec3(-.81,.57,.22));
+  }
+  // 月
   float ma=t*.55+2.2; vec2 mp=vec2(cos(ma)*1.62,sin(ma)*.5); mp=vec2(mp.x*ca+mp.y*sa,mp.x*sa*.4+mp.y*ca)*1.; float md=length(q-mp); bool mf=sin(ma)<0.; vec4 moon=vec4(0.);
   if(uK.z>.5){ vec2 mq=(q-mp)/.21; float z=sqrt(max(1.-dot(mq,mq),0.)); float l=.2+.9*max(dot(vec3(mq,z),L),0.); moon=vec4(vec3(1.,.93,.78)*l*(.8+.3*vn(mq*3.+5.)),1.)*(1.-smoothstep(.21-w,.21,md)); }
   if(!front) c=over(c,ring); if(!mf) c=over(c,moon);
-  float halo=exp(-max(r-1.,0.)*7.)*step(1.,r)*.30*uK.x*uK.w; c+=vec4(uC*halo,halo*.4)*(1.-c.a);
+  float halo=exp(-max(r-1.,0.)*7.)*step(1.,r)*.30*uK.x*uK.w*(1.-uChart); c+=vec4(uC*halo,halo*.4)*(1.-c.a);
+  float speed=mix(.22,.038,uChart);
   if(r<1.+w){
-    vec3 n=vec3(q,sqrt(max(1.-r*r,0.))); float cx=cos(.32), sx=sin(.32), cy=cos(t*.22), sy=sin(t*.22);
+    vec3 n=vec3(q,sqrt(max(1.-r*r,0.))); float cx=cos(.32), sx=sin(.32), cy=cos(t*speed), sy=sin(t*speed);
     vec3 p=vec3(n.x,n.y*cx-n.z*sx,n.y*sx+n.z*cx); p=vec3(p.x*cy-p.z*sy,p.y,p.x*sy+p.z*cy);
     float lat=asin(clamp(p.y,-1.,1.)); vec2 g=vec2(atan(p.x,p.z)/6.28318*18.+9.,lat/3.14159*10.+5.), id=floor(g), f=abs(fract(g)-.5);
     float h=h21(id+float(uT)*7.3+.5)*.995, have=step(h,uK.x)*step(.0001,uK.x), lit=.13+.95*max(dot(n,L),0.), fr=pow(1.-n.z,3.);
     vec2 gw=vec2(.022/max(cos(lat),.12)*.9,.014)*2.+.012; float line=max(smoothstep(.5-gw.x,.5,f.x),smoothstep(.5-gw.y,.5,f.y));
     vec3 s=skin(p,lat,t)*lit+uC*fr*.55; s=mix(s,s*.72,line*step(uK.x,.999)*.6); s+=vec3(1.,.9,.6)*uM.w*exp(-max(uK.x-h,0.)*26.);
     float core=uK.w*exp(-r*r*11.); vec4 gh=vec4(uC*(line*.13+.02+fr*.19)+mix(uC,vec3(1.),.45)*core*.16+s*(.64+.11*uK.w),.98);
-    c=over(c,mix(gh,vec4(s,1.),have)*(1.-smoothstep(1.-w,1.+w*.2,r)));
+    vec4 surface=mix(gh,vec4(s,1.),have);
+    if(uChart>.5){
+      float light=dot(n,L), day=smoothstep(-.14,.88,light);
+      vec3 air=mix(vec3(.56,.76,1.),vec3(1.,.56,.33),float(uT==0 || uT==3));
+      vec3 rock=skin(p,lat,t*.21)*(.07+day*(.86+.12*uK.x));
+      rock+=air*fr*max(.04,light)*.59;
+      surface=vec4(rock+vec3(.006,.011,.023),1.);
+    }
+    c=over(c,surface*(1.-smoothstep(1.-w,1.+w*.2,r)));
   }
   if(front) c=over(c,ring); if(mf) c=over(c,moon);
   o=c*uM.z;

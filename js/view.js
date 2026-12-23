@@ -95,7 +95,7 @@
   }
   function comet(dt) {
     const p = G.p, menu = GK.UI.menu, page = menu?.cls;
-    if (!G.showComet || (G.mode === 'title' && page !== 'title' && page !== 'stars')) return;
+    if (!G.showComet || (G.mode === 'title' && page !== 'stars')) return;
     const hero = GK.UI.portrait();
     const who = page === 'stars' ? GK.Stars.list[menu.sel] : GK.Stars.current();
     const state = G.mode === 'clear' || G.mode === 'ending' ? 'clear'
@@ -110,19 +110,17 @@
     const S = P.player.size, x = p.x + vib, y = p.y, rx = clamp(p.vy * 0.022, -0.7, 0.7), ry = clamp(-p.vx * 0.02, -0.7, 0.7), rz = clamp(-p.vx * 0.03, -0.8, 0.8) + p.spin + (p.hurtT > 0 ? 0.5 : 0);
     const fl = p.hurtT > 0 ? 0.7 : p.inv > 0 && p.burst <= 0 ? (Math.sin(G.t * 34) > 0 ? 0.42 : 0) : 0;
     if (model) {
-      const t = G.t, wave = Math.sin(t * 1.8), turn = page === 'stars' ? menu.turn : 0;
+      const t = G.t, wave = Math.sin(t * (page === 'stars' ? .94 : 1.8)), turn = page === 'stars' ? menu.turn : 0;
       const spin = page === 'result' ? 0 : p.spin;
       // 正面が +Z のモデルを飛行時にだけ反転。全体の伸縮は従来の1回分だけ掛ける。
       const t0 = menu?.arrival ?? 1;
-      const entry = 1 - .32 * Math.cos(t0 * 6.4) * (1 - t0) ** 3;
-      const sweep = page === 'title' ? 1.85 * (1 - t0) ** 4 : 0;
+      const entry = page === 'stars' ? 1 - .09 * (1 - t0) ** 3 : 1;
       const size = hero ? entry : S * .5;
       const fly = !hero && G.mode === 'play' && p.hurtT <= 0 && p.wob <= 0 ? flight(p, dt) : null;
       if (fly) [sx, sy, sz] = fly.stretch;
       return {
-        model, hero, pos: hero ? [sweep, .052 * wave + .66 * sweep, 0] : [x, y, 0],
-        angles: page === 'title' ? [.03 + .11 * wave, -.42 + .16 * Math.sin(t * 1.1), .28 + .09 * wave + spin - .48 * sweep]
-          : hero ? [.07 * wave, turn + .19 + .12 * Math.sin(t * 1.1), -.13 + .08 * wave + spin - .4 * (1 - t0) ** 3]
+        model, hero, pos: hero ? [0, .039 * wave, 0] : [x, y, 0],
+        angles: hero ? [.07 * wave, turn + .22 + .12 * Math.sin(t * .72) - .46 * (1 - t0) ** 3, -.07 + .04 * wave + spin]
           : fly ? fly.angles : [-rx, ry + Math.PI, rz],
         flex: fly?.flex,
         scale: [size * sx, size * sy, size * sz], flash: fl, power: p.charge + (p.burst > 0 ? 1.2 : 0),
@@ -233,16 +231,16 @@
     const tc = F.tailCol, full = p.charge >= 1;
     const page = GK.UI.menu?.cls, gallery = page === 'stars';
     const chart = page === 'select';
-    const cover = page === 'title' && X.canStar && GK.Stars.status(GK.Stars.current()) !== 'failed';
-    const hero = page === 'title' && !cover ? null : star?.hero || GK.UI.portrait() || (chart ? [0, 0, X.H / X.W, 1] : null);
+    const cover = page === 'title';
+    const hero = star?.hero || GK.UI.portrait() || (chart ? [0, 0, X.H / X.W, 1] : null);
     const faces = [];
     if (gallery && X.canStar) GK.UI.faces().forEach((el, i) => {
       const s = GK.Stars.list[i], chosen = i === GK.UI.menu.sel;
       const model = chosen ? star?.model : GK.Stars.pose(s, 'idle', dt);
       if (!model) return;
-      const a = G.t * 2.5 - i;
-      faces.push({ model, hero: GK.UI.portrait(el), pos: [0, .05 * Math.sin(a), 0],
-        angles: [0, .1 * Math.sin(a), .08 * Math.cos(a)], scale: [1, 1, 1],
+      const a = G.t * 1.22 - i;
+      faces.push({ model, hero: GK.UI.portrait(el), pos: [0, .025 * Math.sin(a), 0],
+        angles: [0, .06 * Math.sin(a), .04 * Math.cos(a)], scale: [1, 1, 1],
         tint: [1, 1, 1, 0], flash: 0, power: 0, locked: !s.open() });
     });
     X.render({
@@ -262,7 +260,7 @@
       post: {
         ex: (end ? 0.85 : st.exposure) * (1 - 0.22 * G.cam.sq), bloom: mode === 0 ? 0.07 : 0.13, ray: end || sky === 0 ? 0.03 : sky === 3 ? 0.02 + 0.03 * G.pulse : 0,
         blur: G.cam.blur + 0.02 * vf, ca: G.cam.blur * 0.05 + (p.hurtT > 0 ? 0.04 : 0), vig: 0.42 + 0.5 * G.cam.sq + (p.hp === 1 && G.mode === 'play' ? 0.12 + 0.1 * G.pulse : 0),
-        flash: clamp(Math.max(F.flashV, G.white), 0, 1), flashC: G.white > F.flashV ? [1, 0.98, 0.94] : F.flashC, inv: F.inv, sat: 1.1 - .14 * G.cam.sq, dim: clamp(dim, 0, 1)
+        flash: clamp(Math.max(F.flashV, G.white), 0, 1), flashC: G.white > F.flashV ? [1, 0.98, 0.94] : F.flashC, inv: F.inv, sat: gallery || chart || cover ? .96 : 1.1 - .14 * G.cam.sq, dim: clamp(dim, 0, 1)
       }
     });
   };

@@ -504,6 +504,7 @@
     const orbs = () => {
       if (!progs.planet || !E.orbs.length) return;
       use('planet'); gl.bindVertexArray(vaoQuad); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      f1('uChart', +(E.scene === 4));
       for (const q of E.orbs) {
         const k = q.r * 1.95;
         f1('uMapOn', +bindMap(worlds[q.type], 3, 'tMap'));
@@ -544,11 +545,12 @@
       if (!mirror) gl.disable(gl.BLEND);
       f1('uMirror', +mirror); f3('uPos', s.pos); f3('uScale', s.scale); f3('uAngles', s.angles);
       f4('uTint', ...s.tint); f4('uHero', ...(s.hero || [0, 0, 0, 0]));
+      f1('uStudio', +(E.scene === 2));
       f1('uLocked', s.locked ? 1 : 0); f1('uFlash', s.flash); f1('uPower', s.power); f3('uFlex', s.flex || [0, 0, 0]);
       let last = -1;
       for (const d of model.draws) {
         const n = model.nodes[d.part], m = model.materials[d.mat];
-        if (!n.visible) continue;
+        if (!n.visible || (E.scene === 2 && n.ink)) continue;
         if (last !== d.part) {
           gl.uniform1fv(loc('uWeights[0]'), n.weights); gl.uniform4fv(loc('uRot'), n.rotation);
           f3('uMove', n.translation); f1('uRound', +n.round); last = d.part;
