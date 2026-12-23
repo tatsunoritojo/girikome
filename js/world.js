@@ -102,7 +102,15 @@
   };
 
   // ───────── 動くものの描き方 ─────────
-  function drawStar(o, G) { X.add(K.STAR, o.x, o.y + Math.sin(G.t * 3 + o.k * 6) * 0.12, o.s, 1.25, 1.25, 1.25, 0, G.t * 2.6 + o.k * 6, 0, o.old ? C.starOld : C.star, 0.25 + (o.got ? -0.2 : 0), 4, o.k, 0, 0); }
+  const starEdge = U.col('#57233f'), oldEdge = U.col('#18254e');
+  function drawStar(o, G) {
+    const z = o.s - G.p.s;
+    if (z <= -1.5) return; // 通り過ぎた星で自機を隠さない。取得の判定は collide のまま。
+    const y = o.y + Math.sin(G.t * 3 + o.k * 6) * .12, ry = G.t * 2.6 + o.k * 6;
+    const r = 1.25 * U.smooth(-1.5, -.2, z);
+    X.add(K.STAR, o.x, y, o.s, r, r, r, 0, ry, 0, o.old ? C.starOld : C.star, o.got ? .05 : .25, 4, o.k, 0, 0);
+    if (z < 105) X.add(K.STAR, o.x, y, o.s, r * 1.14, r * 1.14, r * 1.09, 0, ry, 0, o.old ? oldEdge : starEdge, 0, 10, o.k, 0, 0);
+  }
   function drawGem(o, G) {
     const c = o.core ? C.core : C.gem, q = o.r * (1 + 0.05 * Math.sin(G.t * 7 + o.k * 9));
     X.add(K.CRYSTAL, o.x, o.y, o.s, q * 1.95, q * 2.15, q * 1.95, 0, G.t * 0.8 + o.k * 6, Math.sin(o.k * 40) * 0.25, c, o.core ? 0.9 : 0.25, 2, o.k, 0, o.lunge ? 0 : 1);

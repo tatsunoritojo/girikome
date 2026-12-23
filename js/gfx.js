@@ -232,6 +232,7 @@
       try { progs[n] = build(n); }
       catch (e) { if (MUST.includes(n)) throw e; X.missing.push(e.message); if (window.console) console.error(e); }
     }
+    X.canStar = !!progs.star;
     [mBox(), mPrism(7, 5, 0.3, 0.22, 7), mRock(0.26), mCrystal(), mBall(), mTorus(0.5, 0.03, 60, 8), mStar(), mShard(), mRib(), mPrism(6, 1, 0, 0, 1), mPrism(10, 6, 0.09, 0, 7), mRock(0.09)]
       .forEach((d, i) => {
         meshes[i] = upload(d, true);
@@ -328,11 +329,17 @@
     if (!rt || rt.w !== w || rt.h !== h || X.dirty) { X.dirty = false; cv.width = w; cv.height = h; allocRt(w, h); }
   };
   // 60fps を守るため、重いときは解像度を下げる（#005）
-  let slow = 0;
+  let slow = 0, stable = 0;
   X.adapt = ms => {
-    if (ms > 200) return;
+    if (ms > 200 || ms <= 0) return;
     slow = ms > 21.5 ? slow + 1 : Math.max(0, slow - 1.5);
-    if (slow > 50 && X.q > 0.5) { X.q = Math.max(0.5, X.q * 0.85); if (X.q < 0.75) X.msaa = false; X.dirty = true; slow = -60; }
+    // 上げ下げを繰り返さないよう、戻すときだけ約6秒の余裕を見る。
+    stable = X.q < 1 && ms < 18.5 ? stable + ms : Math.max(0, stable - 250);
+    if (slow > 50 && X.q > .5) X.q = Math.max(.5, X.q * .85);
+    else if (stable > 6000) X.q = Math.min(1, X.q + .15);
+    else return;
+    X.msaa = X.q >= .75;
+    X.dirty = true; slow = -60; stable = 0;
   };
 
   // ───────── 登録 ─────────
@@ -419,8 +426,10 @@
 
     // 空
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
-    use('sky'); common(); skyU(); f3('uR', C.R); f3('uU', C.U); f3('uF', C.F); f2('uTan', tanY * asp, tanY);
-    gl.bindVertexArray(vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!E.gallery || !progs.showcase) {
+      use('sky'); common(); skyU(); f3('uR', C.R); f3('uU', C.U); f3('uF', C.F); f2('uTan', tanY * asp, tanY);
+      gl.bindVertexArray(vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
     // 惑星。sky：空の奥（岩に隠れる）。それ以外：仕上げのあとに、メニューの手前へ描く
     const orbs = sky => {
@@ -452,6 +461,37 @@
         if (d.n) { setInst(d.buf, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, meshes[k].n, d.n); }
       }
     };
+    // 本編では地形と同じ深度で描く。タイトルと結果の顔は専用の正投影。
+    const star = mirror => {
+      const s = E.star;
+      if (!s || (mirror && s.hero)) return;
+      const model = s.model;
+      use('star'); common(); gl.bindVertexArray(model.vao);
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+      if (s.hero) gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.CULL_FACE); gl.frontFace(mirror ? gl.CW : gl.CCW);
+      if (!mirror) gl.disable(gl.BLEND);
+      f1('uMirror', +mirror); f3('uPos', s.pos); f3('uScale', s.scale); f3('uAngles', s.angles);
+      f4('uTint', ...s.tint); f4('uHero', ...(s.hero || [0, 0, 0, 0]));
+      f1('uFlash', s.flash); f1('uPower', s.power);
+      let last = -1;
+      for (const d of model.draws) {
+        const n = model.nodes[d.part], m = model.materials[d.mat];
+        if (!n.visible) continue;
+        if (last !== d.part) {
+          gl.uniform1fv(loc('uWeights[0]'), n.weights); gl.uniform4fv(loc('uRot'), n.rotation);
+          f3('uMove', n.translation); f1('uRound', +n.round); last = d.part;
+        }
+        if (m.color[3] < 1) {
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        }
+        f4('uBase', ...m.color); f4('uMat', m.unlit ? -1 : m.rough, m.metal, m.spec, m.coat);
+        f3('uEmit', m.gain === 1 ? m.emit : m.emit.map(v => v * m.gain));
+        gl.drawElements(gl.TRIANGLES, d.count, gl.UNSIGNED_SHORT, d.offset);
+      }
+      gl.disable(gl.CULL_FACE); gl.frontFace(gl.CCW);
+      gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
     const ribbons = mirror => {
       if (!X.ribbons.length || !progs.ribbon) return;
       use('ribbon'); common(); f1('uMirror', mirror ? 1 : 0); gl.bindVertexArray(vaoRib);
@@ -463,20 +503,20 @@
     };
 
     // 水面：映り込みは上下反転でもう一度描く
-    if (E.water && progs.water) {
+    if (!E.gallery && E.water && progs.water) {
       use('water'); common(); skyU(); gl.bindVertexArray(vaoWater); gl.drawArrays(gl.TRIANGLE_STRIP, 0, waterN);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      solids(true);
+      solids(true); star(true);
       gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); ribbons(true);
       gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.depthFunc(gl.ALWAYS);
       use('water'); common(); skyU(); gl.bindVertexArray(vaoWater); gl.drawArrays(gl.TRIANGLE_STRIP, 0, waterN);
       gl.colorMask(true, true, true, true);
     }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
-    solids(false);
+    if (!E.gallery) solids(false);
 
-    if (E.whales.length && progs.whale) {
+    if (!E.gallery && E.whales.length && progs.whale) {
       use('whale'); common(); gl.bindVertexArray(whale.vao);
       for (const w of E.whales) {
         f4('uWPos', w.x, w.y, E.s0 - w.s, w.scale); i1('uWMode', w.mode); f1('uWRoll', w.roll || 0);
@@ -501,6 +541,13 @@
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, X.parts.a.subarray(0, X.parts.n * 14));
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, X.parts.n);
     }
+    if (E.hero && progs.showcase) {
+      gl.disable(gl.DEPTH_TEST);
+      use('showcase'); gl.bindVertexArray(vaoEmpty);
+      i1('uScene', E.scene); f4('uHero', ...E.hero); f1('uTime', E.time); f3('uAccent', E.accent);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    star(false);
     if (E.gauge && E.gauge.a > 0.01 && progs.gauge) {
       const g = E.gauge; gl.disable(gl.DEPTH_TEST);
       use('gauge'); common(); f4('uQ', g.x, g.y, 0, g.r); f4('uV', g.v, g.tick, g.a, E.time); f3('uC', g.col);

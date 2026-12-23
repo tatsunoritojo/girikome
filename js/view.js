@@ -61,8 +61,14 @@
     return [cc * cb * v[0] + (cc * sb * sa - sc * ca) * v[1] + (cc * sb * ca + sc * sa) * v[2], sc * cb * v[0] + (sc * sb * sa + cc * ca) * v[1] + (sc * sb * ca - cc * sa) * v[2], -sb * v[0] + cb * sa * v[1] + cb * ca * v[2]];
   };
   const RIM = U.col('#3a1a4a', 0.35), BLACK = [0.004, 0.004, 0.01], CHEEK = U.col('#ff7a6b', 0.95), HI = [1.6, 1.6, 1.6];
-  function comet() {
-    const p = G.p; if (!G.showComet) return;
+  function comet(dt) {
+    const p = G.p, menu = GK.UI.menu, page = menu?.cls;
+    if (!G.showComet || (G.mode === 'title' && page !== 'title' && page !== 'stars')) return;
+    const hero = GK.UI.portrait();
+    const who = page === 'stars' ? GK.Stars.list[menu.sel] : GK.Stars.current();
+    const state = G.mode === 'clear' || G.mode === 'ending' ? 'clear'
+      : p.hurtT > 0 ? 'hurt' : p.hold ? 'charge' : p.burst > 0 ? 'burst' : 'idle';
+    const model = X.canStar && GK.Stars.pose(who, state, dt);
     let sx = 1, sy = 1, sz = 1;
     if (p.hurtT > 0) { const q = sat(p.hurtT * 9); sx = lerp(1, 1.42, q); sy = lerp(1, 0.6, q); sz = lerp(1, 0.8, q); }   // 1フレーム目から、ふだんと全く違う痛そうな形。戻りだけなめらかに（#140）
     else if (p.hold) { const j = Math.sin(G.t * (40 + 34 * p.charge)) * 0.035 * (0.4 + p.charge); sx = 1.12 + 0.12 * p.charge + j; sy = 0.86 - 0.08 * p.charge - j; sz = 0.95; }   // ギュッとつぶれる（#120）
@@ -71,6 +77,21 @@
     const vib = G.stop > 0 ? Math.sin(G.t * 170) * (p.hurtT > 0 ? 0.3 : 0.08) * Math.min(1, G.stop * 9) : 0;   // 受けた側は大きく、当てた側は小さく。大から小へ収束。判定は動かさない（#047）
     const S = P.player.size, x = p.x + vib, y = p.y, rx = clamp(p.vy * 0.022, -0.7, 0.7), ry = clamp(-p.vx * 0.02, -0.7, 0.7), rz = clamp(-p.vx * 0.03, -0.8, 0.8) + p.spin + (p.hurtT > 0 ? 0.5 : 0);
     const fl = p.hurtT > 0 ? 0.7 : p.inv > 0 && p.burst <= 0 ? (Math.sin(G.t * 34) > 0 ? 0.42 : 0) : 0;
+    if (model) {
+      const t = G.t, wave = Math.sin(t * 1.8), turn = page === 'stars' ? menu.turn : 0;
+      const spin = page === 'result' ? 0 : p.spin;
+      // 正面が +Z のモデルを飛行時にだけ反転。全体の伸縮は従来の1回分だけ掛ける。
+      const size = hero ? 1 : S * .5;
+      return {
+        model, hero, pos: hero ? [0, .052 * wave, 0] : [x, y, 0],
+        angles: hero ? [.07 * wave, turn - .24 + .18 * Math.sin(t * 1.1), -.1 + .08 * wave + spin]
+          : [-rx, ry + Math.PI, rz],
+        scale: [size * sx, size * sy, size * sz], flash: fl, power: p.charge + (p.burst > 0 ? 1.2 : 0),
+        tint: [...G.skin.body, U.save.skin ? .52 : 0]
+      };
+    }
+    // 読込中・失敗時にも従来の星で遊べる。選択画面では別の星の姿を見せない。
+    if (page === 'stars' || (hero && GK.Stars.status(who) === 'loading')) return;
     X.add(K.STAR, x, y, p.s, S * sx, S * sy, S * sz * 1.25, rx, ry, rz, G.skin.body, 0.05 + 0.5 * p.charge + (p.burst > 0 ? 0.7 : 0), 6, 0, fl, 0);
     X.add(K.STAR, x, y, p.s, S * sx * 1.12, S * sy * 1.12, S * sz * 1.3, rx, ry, rz, RIM, 0, 10, 0, 0, 0);   // 明るい空や水面でも溶けないように、暗いふちをつける（#035 #130）
     // 顔（前向き。リザルトで見える）
@@ -155,12 +176,15 @@
       const z = ((k * 47.3 - p.s) % 430 + 430) % 430 - 20, a = k * 2.4, d = 5 + (k * 7.7 % 24);
       X.add(K.STAR, Math.cos(a) * d * 1.3, 3 + Math.sin(a + G.t * 0.2) * d * 0.7, p.s + z, 1.3, 1.3, 1.3, 0, G.t * 2 + k, 0, W.C.star, 0.5, 4, k * 0.1, 0, 0);
     }
-    comet(); const nx = G.next = lookout(); bigEye(dt);
+    const star = comet(dt), nx = G.next = lookout(); bigEye(dt);
     dim = Math.max(dim, GK.UI.dim());                                       // 惑星を見せる画面では、うしろを暗くする
     const wh = whales(G.stop > 0 ? 0 : dt);
     G.lineCol = LINE[end ? 0 : i];
     if (G.stop <= 0 && dt > 0) F.lines(G, (0.1 + 1.0 * sat((p.v - 48) / 70)) * (G.mode === 'title' ? 0.4 : 1));
-    F.tailLen = lerp(9, 30, G.cam.mix); F.trail(G, cam.eye); if (dt > 0) glow(); F.write();       // 止まっている間は粒を足さない
+    F.tailLen = lerp(9, 30, G.cam.mix); F.trail(G, cam.eye);
+    if (G.mode === 'title' || star?.hero) for (const r of X.ribbons) r.n = 0;
+    else if (dt > 0) glow();
+    F.write();
 
     // 空間の曲がり。タイトルは 300m で一周する景色に周期を合わせる
     const title = G.mode === 'title', bx = st.bend[0], by = st.bend[1], calm = G.calm = damp(G.calm, G.finale || end ? 0 : title ? 0.25 : 1, 1.6, dt);
@@ -168,8 +192,12 @@
     const lit = (end ? 1 : st.comet) * (0.75 + p.charge * 1.3 + (p.burst > 0 ? 1.4 : 0)) * (G.showComet ? 1 : 0);
     const g = G.glyph, q = Math.floor(G.beat / 16) % 2, vf = sat((p.v - 60) / 110);
     const tc = F.tailCol, full = p.charge >= 1;
+    const page = GK.UI.menu?.cls, gallery = page === 'stars';
+    const hero = star?.hero || GK.UI.portrait();
     X.render({
-      time: G.t % 3600, s0: p.s, eye: cam.eye, target: cam.tg, roll: cam.roll, fov: cam.fov, bend, env, mode, sky,
+      gallery, hero, scene: gallery ? 2 : title ? 1 : 3,
+      accent: hero && U.col((gallery ? GK.Stars.list[GK.UI.menu.sel] : GK.Stars.current()).color),
+      time: G.t % 3600, s0: p.s, eye: cam.eye, target: cam.tg, roll: cam.roll, fov: cam.fov, bend, env, mode, sky, star,
       water: st.water && !end ? 1 : 0, up: i === 1 && !end ? [0, 0, 1] : [0, 1, 0], mix, dawn, beat: G.pulse, run: p.s + G.off,
       city: lerp(8.5, 1.5, Math.pow(sat((p.s - 1500) / 2800), 0.7)), hue: q ? [0.35, 0.3, 1.2] : [1.2, 0.22, 0.75],
       comet: [p.x, p.y, 0], cometI: lit, cometC: [tc[0] * 1.35, tc[1] * 1.5, tc[2] * 1.6], aura: inside ? 21 : st.aura || 17,

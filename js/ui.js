@@ -18,6 +18,8 @@
     sc.addEventListener('pointermove', U.safe(e => { const m = UI.menu, k = idx(e); if (e.pointerType !== 'touch' && m && m.items && k >= 0 && k !== m.sel) { m.sel = k; mark(); A.sfx.ui('move'); } }));
     sc.addEventListener('click', U.safe(e => {
       const m = UI.menu, k = idx(e), b = e.target.closest && e.target.closest('[data-do]'); if (!m || !m.items) return;
+      if (b?.dataset.do === 'stars') { A.sfx.ui('ok'); UI.stars(); return; }
+      if (b?.dataset.do === 'turn') { m.rear = !m.rear; mark(); A.sfx.ui('move'); return; }
       if (b) { GK.wake(); if (b.dataset.do === 'back') { A.sfx.ui('back'); m.back(); } else decide(true); return; }
       if (k < 0) return; GK.wake();
       if (m.look && k !== m.sel) { m.sel = k; mark(); A.sfx.ui('move'); return; }   // 中身を読む画面では、1回目のタッチは選ぶだけ
@@ -25,8 +27,19 @@
     }));
     $('btn-pause').addEventListener('click', U.safe(() => GK.pause()));
   };
+  UI.graze = (p, thin, sub) => {
+    // 横画面では自機と反対側に、縦画面では進路より上に出す（#035）。
+    const X = GK.X, q = X.project(p.x, p.y, 0);
+    if (!q) return;
+    const wide = X.W > X.H;
+    const x = wide ? X.W * (q[0] < X.W / 2 ? .78 : .22) : X.W / 2;
+    const y = wide ? U.clamp(q[1], X.H * .42, X.H * .55) : X.H * .34;
+    UI.pop(thin ? 'かみひとえ！' : sub ? 'ギリギリ！' : 'ギリ', sub ? 'just' : 'near', x, y, sub);
+  };
   UI.pop = (t, c, x, y, sub) => {
-    const same = pops.find(q => q.classList.contains(c)), d = same || pops[pi++ % pops.length]; d.className = 'pop';   // 同じ種類の文字は重ねず、置きかえる
+    const group = c === 'near' ? 'just' : c;
+    const same = pops.find(q => q.dataset.group === group), d = same || pops[pi++ % pops.length];
+    d.dataset.group = group; d.className = 'pop';   // 同じ種類の文字は重ねず、置きかえる
     d.textContent = t; if (sub) { const e = document.createElement('small'); e.textContent = sub; d.appendChild(e); } d.style.left = x.toFixed(0) + 'px'; d.style.top = y.toFixed(0) + 'px';
     void d.offsetWidth; d.className = 'pop on ' + c;
   };
@@ -113,10 +126,14 @@
   // 戻り値 true ＝ メニューが入力を使った
   UI.update = dt => {
     const m = UI.menu, h = I.hit; if (!m) return false;
+    if (m.cls === 'stars') {
+      if (h.up || h.down) { m.rear = !m.rear; mark(); A.sfx.ui('move'); }
+      m.turn = U.damp(m.turn, m.rear ? Math.PI : 0, 10, dt);
+    }
     if (m.update) { m.update(dt, h); return true; }
     const n = m.items.length, prev = m.row ? 'left' : 'up', next = m.row ? 'right' : 'down';
     let d = 0; if (h[prev]) d = -1; if (h[next]) d = 1;
-    if (m.row && !d) { if (h.up) d = -1; if (h.down) d = 1; }
+    if (m.row && !d && m.cls !== 'stars') { if (h.up) d = -1; if (h.down) d = 1; }
     if (m.items[0].at) d = step2(m, (h.right ? 1 : 0) - (h.left ? 1 : 0), (h.down ? 1 : 0) - (h.up ? 1 : 0));
     if (d) { m.sel = (m.sel + d + n) % n; mark(); A.sfx.ui('move'); }
     const q = m.items[m.sel];
@@ -139,7 +156,11 @@
   const orb = (i, x, y, r, a, sky, q) => { q = q || GK.planet(i); return { x, y, r, a, sky, type: i, land: q.land, ring: q.ring, moon: q.moon, core: q.core, glow: q.glow || 0, col: U.col(GK.STAGES[i].color) }; };
   UI.orbs = () => {
     const m = UI.menu; if (!m) return [];
-    if (m.cls === 'title') return SKY.map((q, i) => orb(i, q[0] * GK.X.W, q[1] * GK.X.H, Math.min(GK.X.W, GK.X.H * 1.78) * 0.018, 0.9, true)).filter(q => q.core);   // 育てた惑星は、タイトルの空に浮かぶ
+    if (m.cls === 'title') {
+      const { W, H } = GK.X, tall = W <= H;
+      return SKY.map(([x, y], i) => orb(i, (tall ? .07 + .055 * i : x - .08) * W,
+        (tall ? .20 + y * .36 : y * .73) * H, Math.min(W, H * 1.78) * .018, .9, true)).filter(q => q.core);
+    }
     return [...$('screen').querySelectorAll('.orb')].map(e => { const b = e.getBoundingClientRect(), i = +e.dataset.s; return orb(i, b.left + b.width / 2, b.top + b.height / 2, b.width / 2 / 1.25, +e.dataset.a || 1, false, m.orb && m.orb()); });
   };
 
@@ -151,16 +172,61 @@
   // ───────── タイトル ─────────
   UI.title = () => {
     const sv = U.save, st = GK.STAGES, first = sv.plays === 0;
-    const items = [{ label: first ? 'はじめる' : sv.reached > 0 && sv.reached < 5 ? 'つづきから　' + (sv.reached + 1) + '面「' + st[sv.reached].kanji + '」' : 'はじめから', help: first ? 'すぐに とびだします' : sv.reached > 0 && sv.reached < 5 ? '前にたどりついた面から' : '1面「掠」から とびだします', act: () => GK.go(sv.reached < 5 ? sv.reached : 0) }];
+    const items = [{ label: first ? 'はじめる' : sv.reached > 0 && sv.reached < 5 ? 'つづきから　' + (sv.reached + 1) + '面「' + st[sv.reached].kanji + '」' : 'はじめから', help: first ? 'ちかいほど、つよくなる。' : sv.reached > 0 && sv.reached < 5 ? '前にたどりついた面から' : '1面「掠」から とびだします', act: () => GK.go(sv.reached < 5 ? sv.reached : 0) }];
     const parts = st.reduce((a, s, i) => a + GK.planet(i).n, 0), open = GK.SKINS.map((s, i) => s.open() ? i : -1).filter(i => i >= 0);
+    items.push({ label: '星をえらぶ', val: () => GK.Stars.current().name, help: '顔や背中を見て、いっしょに飛ぶ星をえらびます', act: UI.stars });
     items.push({ label: '面をえらぶ', help: '星と宝石をあつめて、惑星を そだてます（かけら ' + parts + ' / 20）', act: UI.select });
     if (!first) items.push({ label: '彗星座', help: 'できたことが、夜空の星になります（' + GK.ACH.filter(a => sv.ach[a.id]).length + ' / ' + GK.ACH.length + '）', act: UI.ach });
     if (open.length > 1) items.push({ label: 'すがた', val: () => GK.SKINS[sv.skin].name, adj: d => { sv.skin = open[(open.indexOf(sv.skin) + d + open.length) % open.length]; U.store(); GK.dress(); GK.G.p.spinV = 26; }, help: '左右で きがえます（' + open.length + ' / ' + GK.SKINS.length + '）' });
     if (I.phone()) items.push(how());
     items.push({ label: '音・画面・キー', help: '音の大きさ、ゆれや点滅、操作のキーを かえられます', act: () => UI.options(UI.title) });
     const by = GK.B.credits().map(q => q.by);
-    UI.open({ cls: 'title', items, head: '<div class="logo"><i>GIRI GIRI COMET</i><h1><span>ギリギリ</span><span>コメット</span></h1><p>ちかいほど、つよくなる。</p></div>', foot: by.length ? '<p class="cred">音楽　' + esc(by.join('、')) + '</p>' : '', back: () => { UI.menu.sel = 0; mark(); } });
+    UI.open({ cls: 'title', items, head: '<div class="logo"><h1><span>ギリギリ</span><span>コメット</span></h1><i>GIRI GIRI COMET</i></div><div class="portrait" data-ui data-do="stars" title="星をえらぶ"></div>', foot: by.length ? '<p class="cred">音楽　' + esc(by.join('、')) + '</p>' : '', back: () => { UI.menu.sel = 0; mark(); } });
   };
+  // 顔を描く領域もほかのメニューと同じ単位でレイアウトする。
+  UI.portrait = () => {
+    if (!UI.menu) return null;
+    const el = $('screen').querySelector('.portrait');
+    if (!el) return null;
+    const b = el.getBoundingClientRect(), { W, H } = GK.X;
+    return [(2 * b.left + b.width) / W - 1, 1 - (2 * b.top + b.height) / H, b.width / W, b.width / H];
+  };
+
+  // 背中の印をメニューにも使う（#241）。
+  const crests = [
+    'M19 14a8 8 0 1 1-6-9c6 1 6 10 0 10-4 0-4-5-1-5',
+    'M2 16q4 3 8 0t8 0q2 1 4 0M5 11a7 7 0 0 1 14 0M9 11a3 3 0 0 1 6 0',
+    'M4 12l8-7 8 7M4 19l8-7 8 7',
+    'M20 16A9 9 0 0 1 8 4a9 9 0 1 0 12 12Z',
+    'M12 20C-6 9 7 0 12 8c5-8 18 1 0 12Z',
+    'M9 17V6l11-3v11M9 9l11-3M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 14a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0',
+    'M20 12a8 8 0 1 1-8-8M18 2v7M14.5 5.5h7'
+  ];
+  const crest = i => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="' + crests[i] + '"/></svg>';
+  UI.stars = () => {
+    const S = GK.Stars, sel = S.list.indexOf(S.current());
+    UI.open({
+      cls: 'stars', row: true, sel, back: UI.title, turn: 0, rear: false,
+      head: '<h2>星をえらぶ</h2><div class="portrait" data-ui data-do="turn"></div>',
+      items: S.list.map((s, i) => ({
+        off: !s.open(), col: s.color, html: crest(i) + '<span>' + s.name + '</span>' + (s.open() ? '' : '<small>未解放</small>'),
+        act() { if (S.choose(s)) { GK.dress(); UI.title(); } }
+      })),
+      look(i) {
+        const s = S.list[i], status = S.status(s);
+        S.load(s);
+        const ready = status === 'ready' && GK.X.canStar;
+        this.items[i].off = !s.open() || !ready;
+        const hint = !GK.X.canStar || status === 'failed' ? '星の読み込みに失敗しました。再読み込みしてください'
+          : !ready ? '読み込み中…' : s.open() ? s.desc : s.how + 'で解放';
+        $('screen').querySelector('.info').innerHTML =
+          '<p class="lead" style="color:' + s.color + '">' + s.name + '</p><p>' + hint + '</p>'
+          + '<div class="do"><b data-ui data-do="back">もどる</b><b data-ui data-do="turn">' + (this.rear ? '顔を見る' : '背中を見る') + '</b>'
+          + (s.open() && ready ? '<b data-ui data-do="go">この星にする</b>' : '') + '</div>';
+      }
+    });
+  };
+
   const foot = (go, back) => '<div class="do">' + (go ? '<b data-ui data-do="go">' + go + '</b>' : '') + '<b data-ui data-do="back">' + back + '</b></div>';
   UI.select = () => {
     const sv = U.save, st = GK.STAGES, pl = st.map((s, i) => GK.planet(i));
@@ -265,7 +331,7 @@
       }
     };
     UI.menu = m; document.body.dataset.m = 'result'; const s = $('screen'); s.className = 'on result';
-    s.innerHTML = '<div class="rbox"><div class="rk"><i class="orb" data-s="' + d.stage + '"></i><b>' + esc(st.planet) + '</b><small>' + (d.p1.n > d.p0.n ? 'あたらしい かけら：' + GK.PARTS.filter((r, i) => d.p1.has[i] && !d.p0.has[i]).map(r => r.name).join('、') : 'かけら ' + d.p1.n + ' / 4') + '</small></div><table>' + row('ちぢんだ寿命', 'r1') + row('ギリギリの かせぎ', 'r2') + row('さいこう倍率', 'r3') + row('星', 'r4') + row('宝石', 'r6') + row('ぶつかった', 'r5') + '</table><div class="rank" data-r="' + d.rank + '">' + GK.RANKS[d.rank]
+    s.innerHTML = '<div class="portrait"></div><div class="rbox"><div class="rk"><i class="orb" data-s="' + d.stage + '"></i><b>' + esc(st.planet) + '</b><small>' + (d.p1.n > d.p0.n ? 'あたらしい かけら：' + GK.PARTS.filter((r, i) => d.p1.has[i] && !d.p0.has[i]).map(r => r.name).join('、') : 'かけら ' + d.p1.n + ' / 4') + '</small></div><table>' + row('ちぢんだ寿命', 'r1') + row('ギリギリの かせぎ', 'r2') + row('さいこう倍率', 'r3') + row('星', 'r4') + row('宝石', 'r6') + row('ぶつかった', 'r5') + '</table><div class="rank" data-r="' + d.rank + '">' + GK.RANKS[d.rank]
       + '<small>' + (d.best ? '自己ベスト こうしん！　＋' + life(d.score - d.old) : d.old > 0 ? '自己ベスト ' + life(d.old) + ' まで あと ' + life(d.old - d.score) : 'はじめての 記録！') + (nx ? '<br>つぎの「' + GK.RANKS[d.rank + 1] + '」まで あと ' + life(nx - d.score) : '') + '</small></div></div><p class="memo">' + esc(st.memo) + '<small>' + esc(st.ref) + '</small></p><ul class="go">'
       + items.map((q, i) => '<li data-ui data-i="' + i + '">' + q.label + '</li>').join('') + '</ul>';
     I.release();
@@ -280,7 +346,7 @@
   UI.ending = (total, done) => {
     const m = { cls: 'ending', t: 0, update(dt, h) { m.t += dt; if (m.t > 1.2 && (h.act || h.pause || h.back || h.click)) { A.sfx.ui('ok'); m.update = () => { }; done(); } } };
     UI.menu = m; const s = $('screen'), cr = credit(); s.className = 'on ending';
-    s.innerHTML = '<div class="roll"><p>夜をのみこんだ くじらは、</p><p>あさまで のみこんでいたのです。</p><h2>あさが、きました。</h2><p class="gap">きょう ちぢんだ寿命</p><h1>' + GK.lifeText(total) + '</h1><p>彗星の寿命は とても長いので、だいじょうぶ。</p><p class="gap">ギリギリコメット</p><p>' + (cr ? '絵・効果音・4面の曲は<br>その場で計算しています</p><p class="gap">音楽</p>' + cr : '企画・絵・音・プログラム<br>すべて その場で計算しています</p>') + '<p class="gap">考え方の参考<br>YouTube「桜井政博のゲーム作るには」<br><small>非公式の個人制作です</small></p><h2 class="gap">あそんでくれて、ありがとう！</h2></div><p class="press">おして タイトルへ</p>';
+    s.innerHTML = '<div class="roll"><p>夜をのみこんだ くじらは、</p><p>あさまで のみこんでいたのです。</p><h2>あさが、きました。</h2><p class="gap">きょう ちぢんだ寿命</p><h1>' + GK.lifeText(total) + '</h1><p>彗星の寿命は とても長いので、だいじょうぶ。</p><p class="gap">ギリギリコメット</p><p>' + (cr ? '背景・効果音・4面の曲は<br>その場で計算しています</p><p class="gap">音楽</p>' + cr : '背景と音は<br>その場で計算しています</p>') + '<p class="gap">考え方の参考<br>YouTube「桜井政博のゲーム作るには」<br><small>非公式の個人制作です</small></p><h2 class="gap">あそんでくれて、ありがとう！</h2></div><p class="press">おして タイトルへ</p>';
   };
 
   // ───────── デバッグ（F2）：動かしながら数値を変える（#046 #193） ─────────
