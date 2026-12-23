@@ -102,7 +102,15 @@
   };
 
   // ───────── 動くものの描き方 ─────────
-  function drawStar(o, G) { X.add(K.STAR, o.x, o.y + Math.sin(G.t * 3 + o.k * 6) * 0.12, o.s, 1.25, 1.25, 1.25, 0, G.t * 2.6 + o.k * 6, 0, o.old ? C.starOld : C.star, 0.25 + (o.got ? -0.2 : 0), 4, o.k, 0, 0); }
+  const starEdge = U.col('#57233f'), oldEdge = U.col('#18254e');
+  function drawStar(o, G) {
+    const z = o.s - G.p.s;
+    if (z <= -1.5) return; // 通り過ぎた星で自機を隠さない。取得の判定は collide のまま。
+    const y = o.y + Math.sin(G.t * 3 + o.k * 6) * .12, ry = .82 * Math.sin(G.t * 2.9 + o.k * 3);
+    const r = 1.25 * U.smooth(-1.5, -.2, z);
+    X.add(K.PICKUP, o.x, y, o.s, r, r, r, 0, ry, 0, o.old ? C.starOld : C.star, o.got ? .05 : .25, 4, o.k, 0, 0);
+    if (z < 105) X.add(K.PICKUP, o.x, y, o.s, r * 1.14, r * 1.14, r * 1.09, 0, ry, 0, o.old ? oldEdge : starEdge, 0, 10, o.k, 0, 0);
+  }
   function drawGem(o, G) {
     const c = o.core ? C.core : C.gem, q = o.r * (1 + 0.05 * Math.sin(G.t * 7 + o.k * 9));
     X.add(K.CRYSTAL, o.x, o.y, o.s, q * 1.95, q * 2.15, q * 1.95, 0, G.t * 0.8 + o.k * 6, Math.sin(o.k * 40) * 0.25, c, o.core ? 0.9 : 0.25, 2, o.k, 0, o.lunge ? 0 : 1);
@@ -340,7 +348,7 @@
     const meteor = (x, y, s, rad, k, vx, vy) => obj({
       t: 'solid', sh: 2, r: rad * 0.9, x, y, s, bx: x, by: y, bs: s, hot: k > 0,
       move: (o, G) => { const d = Math.max(0, o.bs - G.p.s); o.s = o.bs + k * d; o.x = o.bx + vx * d; o.y = o.by + vy * d; },
-      draw: (o, G) => X.add(K.BOULDER, o.x, o.y, o.s, o.r / FIT, o.r / FIT, o.r / FIT, G.t * (0.6 + o.k), G.t * 0.8, o.k * 6, k ? C.lava : C.aster, k ? 0.75 : 0, 0, o.k, 0, k ? 3 : 1)
+      draw: (o, G) => X.add(K.BOULDER, o.x, o.y, o.s, o.r / FIT, o.r / FIT, o.r / FIT, G.t * (0.6 + o.k), G.t * 0.8, o.k * 6, k ? C.lava : C.aster, k ? 0.75 : 0, 11, o.k, 0, k ? 3 : 1)
     });
     const nearM = (s, a, gap, rad, k, v) => { const p = at(s), d = gap + rad * 0.9; meteor(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, s, rad, k, Math.cos(a + 1.6) * v, Math.sin(a + 1.6) * v); };
     const toward = p => Math.atan2(-p[1], -p[0]);
@@ -392,7 +400,7 @@
     cp(0); cp(720); cp(1520); cp(2065); cp(2505); cp(3010); cp(3590); cp(4140); ev(1460, 'roar'); ev(2850, 'swallow'); ev(4210, 'finale');
     for (let i = 0; i < 260; i++) {
       const a = r() * TAU, d = r.range(26, 150), w = r.range(3, 15);
-      vis(K.ROCK, Math.cos(a) * d, Math.sin(a) * d * 0.78, r.range(60, 2950), w, w, w, r() * TAU, r() * TAU, 0, C.aster, 0, 0);
+      vis(K.ROCK, Math.cos(a) * d, Math.sin(a) * d * 0.78, r.range(60, 2950), w, w, w, r() * TAU, r() * TAU, 0, C.aster, 0, 11);
     }
     for (let s = 2990, n = 0; s < 4400; s += 34, n++) {
       vis(K.RIB, 0, 0, s, 18.5, 14.5, 20, 0, 0, (n % 2) * Math.PI + r.range(-0.2, 0.2), C.bone, 0, 0);

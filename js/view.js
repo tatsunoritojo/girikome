@@ -22,10 +22,10 @@
   };
 
   // ───────── カメラ（#061 くっつけない。高さと勢いを画面に残す） ─────────
-  V.snap = () => { const p = G.p, c = G.cam; c.x = p.x * P.cam.stickX; c.y = p.y; c.tx = p.x * 0.8; c.ty = p.y; c.back = P.cam.back; c.fov = P.cam.fov; c.roll = 0; };
+  V.snap = () => { const p = G.p, c = G.cam; c.x = p.x * P.cam.stickX; c.y = p.y; c.tx = p.x * 0.8; c.ty = p.y; c.back = P.cam.back; c.fov = P.cam.fov; c.roll = c.bank = c.pitch = c.lag = 0; };
   function camera(dt) {
     const p = G.p, c = G.cam, C = P.cam, b = G.st.bounds, mid = (b[1] + b[2]) / 2, wet = G.st.water && G.mode !== 'ending';
-    const bk = p.hold ? -2.6 : p.burst > 0 ? 1 + 3.2 * p.power : 0;
+    const bk = p.hold ? -1.05 - 1.65 * p.charge : p.burst > 0 ? 1 + 3.2 * p.power : 0;
     c.x = damp(c.x, p.x * C.stickX, 9, dt);
     c.y = damp(c.y, mid + (p.y - mid) * (C.stickY + (wet ? 0.13 : 0)), 7.5, dt);
     c.back = damp(c.back, C.back + bk, p.burst > 0 ? 9 : 6, dt);
@@ -48,6 +48,12 @@
       // リザルト：前に回りこんで顔を見せる。タイトル：文字を左、太陽を中央、自機を右に置く
       const e2 = f ? [p.x + 4.3 + Math.sin(a) * 0.8, p.y + 0.9, -6.4] : [c.x * 0.7 - 4.2 + Math.sin(a) * 0.9, c.y * 0.8 + 2.4, 13];
       const t2 = f ? [p.x - 3.2, p.y + 0.3, 0] : [c.x * 0.5 - 4.9, c.y * 0.75 + 2.4, -26];
+      if (!f) {
+        // 自機の奥行きでの視線との差を保ち、縦画面でも左のメニューに潜らせない。
+        const offset = p.x - lerp(e2[0], t2[0], e2[2] / (e2[2] - t2[2]));
+        const follow = offset - clamp(offset, asp <= 1 ? 3.7 : 1.8, 5.8);
+        e2[0] += follow; t2[0] += follow;
+      }
       eye = eye.map((v, i) => lerp(v, e2[i], m)); tg = tg.map((v, i) => lerp(v, t2[i], m)); fov = lerp(fov, f ? 46 : 60, m);
     }
     if (wet) eye[1] = Math.max(1.0, eye[1]);
@@ -61,8 +67,46 @@
     return [cc * cb * v[0] + (cc * sb * sa - sc * ca) * v[1] + (cc * sb * ca + sc * sa) * v[2], sc * cb * v[0] + (sc * sb * sa + cc * ca) * v[1] + (sc * sb * ca - cc * sa) * v[2], -sb * v[0] + cb * sa * v[1] + cb * ca * v[2]];
   };
   const RIM = U.col('#3a1a4a', 0.35), BLACK = [0.004, 0.004, 0.01], CHEEK = U.col('#ff7a6b', 0.95), HI = [1.6, 1.6, 1.6];
-  function comet() {
-    const p = G.p; if (!G.showComet) return;
+  // 進路は変えずに体だけを先に倒し、左右の先端を一拍遅れて振る。
+  function flight(p, dt) {
+    const c = G.cam, fast = sat((p.v - 25) / 62);
+    c.bank = damp(c.bank || 0, Math.tanh(p.vx * .057), 13, dt);
+    c.pitch = damp(c.pitch || 0, Math.tanh(p.vy * .048), 12, dt);
+    c.lag = damp(c.lag || 0, c.bank, 6, dt);
+    const bank = c.bank, slip = bank - c.lag;
+    let pitch = .79 + .25 * fast - c.pitch * .38, roll = -.67 * bank, yaw = -.46 * bank;
+    let width = 1.04, height = .96, depth = 1.12, flex = .16 + .16 * fast, bend = -.08;
+    if (p.hold) {
+      // 初動で身を低くし、中心は厚みを残す。ため切りで先端まで波が伝わる（#120 #148）。
+      const h = G.t - p.pressedAt, v = p.charge, k = .18 + .82 * v;
+      const press = .16 * Math.sin(h * 32) * Math.exp(-8 * h);
+      const beat = Math.sin(h * 13 + 4 * v) * (.023 + .038 * v);
+      const squeeze = k + press + beat;
+      width = 1.11 + .66 * squeeze;
+      height = .88 - .53 * squeeze;
+      depth = 1.06 + .19 * k;
+      pitch = .36 - .21 * k - .14 * c.pitch;
+      roll *= .45 - .23 * k; yaw *= .52;
+      bend = -.025 - .06 * k - .48 * press + 1.12 * beat; flex = -.08 * k;
+    } else if (p.burst > 0) {
+      const h = G.t - p.launchedAt, snap = Math.exp(-8 * h) * Math.cos(23 * h);
+      const speed = smooth(0, .24, p.burst);
+      width = 1.04 - .17 * speed - .26 * snap;
+      height = .96 - .07 * speed + .5 * snap;
+      depth = 1.12 + 1.1 * speed + .55 * snap;
+      pitch = lerp(pitch, .42 - c.pitch * .22, speed) + .31 * snap;
+      flex = .26 + .54 * speed; bend = .12 * snap;
+    }
+    return { angles: [pitch, Math.PI + yaw, roll], stretch: [width, height, depth], flex: [flex, bend, slip * .46] };
+  }
+  function comet(dt) {
+    const p = G.p, menu = GK.UI.menu, page = menu?.cls;
+    if (!G.showComet || (G.mode === 'title' && page !== 'title' && page !== 'stars')) return;
+    const hero = GK.UI.portrait();
+    const who = page === 'stars' ? GK.Stars.list[menu.sel] : GK.Stars.current();
+    const state = G.mode === 'clear' || G.mode === 'ending' ? 'clear'
+      : p.hurtT > 0 ? 'hurt' : p.hold ? 'charge' : p.burst > 0 ? 'burst' : 'idle';
+    const model = X.canStar && GK.Stars.pose(who, state, dt);
     let sx = 1, sy = 1, sz = 1;
     if (p.hurtT > 0) { const q = sat(p.hurtT * 9); sx = lerp(1, 1.42, q); sy = lerp(1, 0.6, q); sz = lerp(1, 0.8, q); }   // 1フレーム目から、ふだんと全く違う痛そうな形。戻りだけなめらかに（#140）
     else if (p.hold) { const j = Math.sin(G.t * (40 + 34 * p.charge)) * 0.035 * (0.4 + p.charge); sx = 1.12 + 0.12 * p.charge + j; sy = 0.86 - 0.08 * p.charge - j; sz = 0.95; }   // ギュッとつぶれる（#120）
@@ -71,6 +115,30 @@
     const vib = G.stop > 0 ? Math.sin(G.t * 170) * (p.hurtT > 0 ? 0.3 : 0.08) * Math.min(1, G.stop * 9) : 0;   // 受けた側は大きく、当てた側は小さく。大から小へ収束。判定は動かさない（#047）
     const S = P.player.size, x = p.x + vib, y = p.y, rx = clamp(p.vy * 0.022, -0.7, 0.7), ry = clamp(-p.vx * 0.02, -0.7, 0.7), rz = clamp(-p.vx * 0.03, -0.8, 0.8) + p.spin + (p.hurtT > 0 ? 0.5 : 0);
     const fl = p.hurtT > 0 ? 0.7 : p.inv > 0 && p.burst <= 0 ? (Math.sin(G.t * 34) > 0 ? 0.42 : 0) : 0;
+    if (model) {
+      const t = G.t, wave = Math.sin(t * (page === 'stars' ? .94 : 1.8)), turn = page === 'stars' ? menu.turn : 0;
+      const spin = page === 'result' ? 0 : p.spin;
+      // 正面が +Z のモデルを飛行時にだけ反転。全体の伸縮は従来の1回分だけ掛ける。
+      const t0 = menu?.arrival ?? 1;
+      const entry = page === 'stars' ? 1 - .09 * (1 - t0) ** 3 : 1;
+      const size = hero ? entry : S * (page === 'title' ? .64 : .5);
+      const fly = !hero && (G.mode === 'play' || page === 'title') && p.hurtT <= 0 && p.wob <= 0 ? flight(p, dt) : null;
+      if (fly && page === 'title') {
+        fly.angles[0] -= .22;
+        fly.angles[2] += spin;
+      }
+      if (fly) [sx, sy, sz] = fly.stretch;
+      return {
+        model, hero, pos: hero ? [0, .039 * wave, 0] : [x, y, 0],
+        angles: hero ? [.07 * wave, turn + .22 + .12 * Math.sin(t * .72) - .46 * (1 - t0) ** 3, -.07 + .04 * wave + spin]
+          : fly ? fly.angles : [-rx, ry + Math.PI, rz],
+        flex: fly?.flex,
+        scale: [size * sx, size * sy, size * sz], flash: fl, power: p.charge + (p.burst > 0 ? 1.2 : 0),
+        tint: [...G.skin.body, U.save.skin ? .52 : 0]
+      };
+    }
+    // 読込中・失敗時にも従来の星で遊べる。選択画面では別の星の姿を見せない。
+    if (page === 'stars' || (hero && GK.Stars.status(who) === 'loading')) return;
     X.add(K.STAR, x, y, p.s, S * sx, S * sy, S * sz * 1.25, rx, ry, rz, G.skin.body, 0.05 + 0.5 * p.charge + (p.burst > 0 ? 0.7 : 0), 6, 0, fl, 0);
     X.add(K.STAR, x, y, p.s, S * sx * 1.12, S * sy * 1.12, S * sz * 1.3, rx, ry, rz, RIM, 0, 10, 0, 0, 0);   // 明るい空や水面でも溶けないように、暗いふちをつける（#035 #130）
     // 顔（前向き。リザルトで見える）
@@ -155,12 +223,15 @@
       const z = ((k * 47.3 - p.s) % 430 + 430) % 430 - 20, a = k * 2.4, d = 5 + (k * 7.7 % 24);
       X.add(K.STAR, Math.cos(a) * d * 1.3, 3 + Math.sin(a + G.t * 0.2) * d * 0.7, p.s + z, 1.3, 1.3, 1.3, 0, G.t * 2 + k, 0, W.C.star, 0.5, 4, k * 0.1, 0, 0);
     }
-    comet(); const nx = G.next = lookout(); bigEye(dt);
+    const star = comet(dt), nx = G.next = lookout(); bigEye(dt);
     dim = Math.max(dim, GK.UI.dim());                                       // 惑星を見せる画面では、うしろを暗くする
     const wh = whales(G.stop > 0 ? 0 : dt);
     G.lineCol = LINE[end ? 0 : i];
     if (G.stop <= 0 && dt > 0) F.lines(G, (0.1 + 1.0 * sat((p.v - 48) / 70)) * (G.mode === 'title' ? 0.4 : 1));
-    F.tailLen = lerp(9, 30, G.cam.mix); F.trail(G, cam.eye); if (dt > 0) glow(); F.write();       // 止まっている間は粒を足さない
+    F.tailLen = lerp(9, 30, G.cam.mix); F.trail(G, cam.eye);
+    if ((G.mode === 'title' && GK.UI.menu?.cls !== 'title') || star?.hero) for (const r of X.ribbons) r.n = 0;
+    else if (dt > 0) glow();
+    F.write();
 
     // 空間の曲がり。タイトルは 300m で一周する景色に周期を合わせる
     const title = G.mode === 'title', bx = st.bend[0], by = st.bend[1], calm = G.calm = damp(G.calm, G.finale || end ? 0 : title ? 0.25 : 1, 1.6, dt);
@@ -168,8 +239,23 @@
     const lit = (end ? 1 : st.comet) * (0.75 + p.charge * 1.3 + (p.burst > 0 ? 1.4 : 0)) * (G.showComet ? 1 : 0);
     const g = G.glyph, q = Math.floor(G.beat / 16) % 2, vf = sat((p.v - 60) / 110);
     const tc = F.tailCol, full = p.charge >= 1;
+    const page = GK.UI.menu?.cls, gallery = page === 'stars';
+    const chart = page === 'select';
+    const hero = star?.hero || GK.UI.portrait() || (chart ? [0, 0, X.H / X.W, 1] : null);
+    const faces = [];
+    if (gallery && X.canStar) GK.UI.faces().forEach((el, i) => {
+      const s = GK.Stars.list[i], chosen = i === GK.UI.menu.sel;
+      const model = chosen ? star?.model : GK.Stars.pose(s, 'idle', dt);
+      if (!model) return;
+      const a = G.t * 1.22 - i;
+      faces.push({ model, hero: GK.UI.portrait(el), pos: [0, .025 * Math.sin(a), 0],
+        angles: [0, .06 * Math.sin(a), .04 * Math.cos(a)], scale: [1, 1, 1],
+        tint: [1, 1, 1, 0], flash: 0, power: 0, locked: !s.open() });
+    });
     X.render({
-      time: G.t % 3600, s0: p.s, eye: cam.eye, target: cam.tg, roll: cam.roll, fov: cam.fov, bend, env, mode, sky,
+      gallery: gallery || chart, hero, faces, arrival: GK.UI.menu?.arrival ?? 1, scene: chart ? 4 : gallery ? 2 : 3,
+      accent: hero && U.col((gallery ? GK.Stars.list[GK.UI.menu.sel] : GK.Stars.current()).color),
+      time: G.t % 3600, s0: p.s, eye: cam.eye, target: cam.tg, roll: cam.roll, fov: cam.fov, bend, env, mode, sky, star,
       water: st.water && !end ? 1 : 0, up: i === 1 && !end ? [0, 0, 1] : [0, 1, 0], mix, dawn, beat: G.pulse, run: p.s + G.off,
       city: lerp(8.5, 1.5, Math.pow(sat((p.s - 1500) / 2800), 0.7)), hue: q ? [0.35, 0.3, 1.2] : [1.2, 0.22, 0.75],
       comet: [p.x, p.y, 0], cometI: lit, cometC: [tc[0] * 1.35, tc[1] * 1.5, tc[2] * 1.6], aura: inside ? 21 : st.aura || 17,
@@ -183,7 +269,7 @@
       post: {
         ex: (end ? 0.85 : st.exposure) * (1 - 0.22 * G.cam.sq), bloom: mode === 0 ? 0.07 : 0.13, ray: end || sky === 0 ? 0.03 : sky === 3 ? 0.02 + 0.03 * G.pulse : 0,
         blur: G.cam.blur + 0.02 * vf, ca: G.cam.blur * 0.05 + (p.hurtT > 0 ? 0.04 : 0), vig: 0.42 + 0.5 * G.cam.sq + (p.hp === 1 && G.mode === 'play' ? 0.12 + 0.1 * G.pulse : 0),
-        flash: clamp(Math.max(F.flashV, G.white), 0, 1), flashC: G.white > F.flashV ? [1, 0.98, 0.94] : F.flashC, inv: F.inv, sat: 1.1 - 0.32 * G.cam.sq, dim: clamp(dim, 0, 1)
+        flash: clamp(Math.max(F.flashV, G.white), 0, 1), flashC: G.white > F.flashV ? [1, 0.98, 0.94] : F.flashC, inv: F.inv, sat: gallery || chart ? .96 : 1.1 - .14 * G.cam.sq, dim: clamp(dim, 0, 1)
       }
     });
   };

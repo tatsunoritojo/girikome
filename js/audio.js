@@ -223,14 +223,29 @@
   S.chargeOn = on(t => {
     S.chargeOff();
     const g = c.createGain(), f = c.createBiquadFilter(), a = c.createOscillator(), b = c.createOscillator();
-    a.type = 'sawtooth'; b.type = 'square'; f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 5; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.055, t + 0.05);
+    a.type = 'triangle'; b.type = 'sine'; f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 1.6;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.075, t + .085);
     a.connect(f); b.connect(f); f.connect(g); g.connect(sfx); a.frequency.value = 90; b.frequency.value = 91; a.start(t); b.start(t); chg = { g, f, a, b };
-    tone({ t, f: 420, f2: 170, dur: 0.12, vol: 0.12, type: 'triangle' });
+    tone({ t, f: 480, f2: 98, slide: .085, dur: .22, vol: .23, type: 'triangle', fm: 2, fmA: .46 });
+    noise({ t, dur: .15, vol: .055, f: 2300, f2: 600, type: 'bandpass' });
   });
-  S.charge = v => { if (!chg || !c) return; const t = c.currentTime, f = 85 + 260 * v * v; chg.a.frequency.setTargetAtTime(f, t, 0.03); chg.b.frequency.setTargetAtTime(f * 1.505, t, 0.03); chg.f.frequency.setTargetAtTime(450 + 2600 * v, t, 0.04); };
+  S.charge = v => {
+    if (!chg || !c) return;
+    const t = c.currentTime, f = 105 + 245 * v * v;
+    chg.a.frequency.setTargetAtTime(f, t, .032);
+    chg.b.frequency.setTargetAtTime(f * 1.5 + 3 + 4 * v, t, .03);
+    chg.f.frequency.setTargetAtTime(450 + 1950 * v, t, .04);
+    chg.g.gain.setTargetAtTime(v >= 1 ? .035 : .058 + v * .035, t, .07);
+    // 最低ため量を超えた瞬間を耳でも知らせる。満タンへの飛び越しでは鳴らさない。
+    if (!chg.ready && v >= GK.P.hold.minRelease) {
+      chg.ready = true;
+      if (v < 1) tone({ t, f: 660, f2: 990, slide: .04, dur: .22, vol: .089, send: .2 });
+    }
+  };
   S.chargeOff = () => { if (!chg || !c) return; const q = chg, t = c.currentTime; chg = null; q.g.gain.cancelScheduledValues(t); q.g.gain.setTargetAtTime(0, t, 0.015); q.a.stop(t + 0.12); q.b.stop(t + 0.12); };
   S.full = on(t => { tone({ t, f: 1568, dur: 0.16, vol: 0.09, send: 0.3 }); tone({ t: t + 0.05, f: 2093, dur: 0.24, vol: 0.09, send: 0.3 }); });
   S.burst = on((t, p) => {
+    tone({ t, f: 1180, f2: 310, slide: .055, dur: .135, vol: .15, fm: 1.5, fmA: .7 });
     noise({ t, dur: 0.42 + p * 0.35, vol: 0.34 + p * 0.16, f: 700, f2: 5200, type: 'bandpass', q: 0.6, send: 0.15 });
     tone({ t, f: 90 + 60 * p, f2: 420 + 420 * p, slide: 0.16, dur: 0.3, vol: 0.24, type: 'sawtooth', cut: 2600, cut2: 500 });
     tone({ t, f: 130, f2: 38, dur: 0.34, vol: 0.5 });
@@ -254,6 +269,14 @@
   });
   S.heart = on(t => [72, 76, 79, 84].forEach((m, i) => tone({ t: t + i * 0.055, f: hz(m + (song ? song.key : 0)), dur: 0.3, vol: 0.11, type: 'triangle', send: 0.4 })));
   S.check = on(t => [79, 84, 88].forEach((m, i) => tone({ t: t + i * 0.05, f: hz(m + (song ? song.key : 0)), dur: 0.32, vol: 0.075, send: 0.5 })));
+  // 星を順にめくると一つのフレーズになる。決定は同じ音から和音に開く。
+  S.chooseStar = on((t, i, choose) => {
+    const key = [72, 74, 76, 79, 81, 84, 86][i] + (song ? song.key : 0);
+    const notes = choose ? [0, 7, 12] : [0];
+    notes.forEach((k, j) => tone({ t: t + j * .052, f: hz(key + k), dur: choose ? .52 : .26,
+      vol: .14 - .025 * j, fm: 2, fmA: .34, send: .22 }));
+    if (choose) tone({ t, f: hz(key - 12), f2: hz(key), slide: .09, type: 'triangle', vol: .09, dur: .42 });
+  });
   S.ui = on((t, k) => {
     if (k === 'ok') { tone({ t, f: 880, dur: 0.09, vol: 0.14, type: 'triangle' }); tone({ t: t + 0.05, f: 1318, dur: 0.2, vol: 0.14, type: 'triangle', send: 0.3 }); }
     else if (k === 'back') tone({ t, f: 660, f2: 420, dur: 0.12, vol: 0.13, type: 'triangle' });

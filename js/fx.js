@@ -121,17 +121,23 @@
   F.cutTail = () => { H.length = 0; };
   F.shift = d => { for (let i = 0; i < n; i++) P[i].s += d; for (const q of sh) q.s += d; for (const h of H) h.s += d; };
   F.trail = (G, eye) => {
-    const p = G.p, len = F.tailLen, gap = len / 44;
+    const p = G.p, pull = G.cam.sq || 0, len = F.tailLen * (1 - .6 * pull), gap = len / 44;
     if (!H.length || Math.abs(p.s - H[0].s) > 12) H.length = 0;
     if (!H.length || p.s - H[0].s > gap || G.freeTail) H.unshift({ x: p.x, y: p.y, s: p.s, a: G.t * 7 });
     while (H.length > NR || (H.length && p.s - H[H.length - 1].s > len)) H.pop();
-    const w0 = 0.4 + 0.35 * G.heat + (p.burst > 0 ? 0.4 : 0), c = F.tailCol, on = G.showComet ? 1 : 0, kk = 0.45 + 0.25 * G.heat + (p.burst > 0 ? 0.3 : 0);
+    const w0 = (.46 + .35 * G.heat + (p.burst > 0 ? .56 : 0)) * (1 - .57 * pull), c = F.tailCol, on = G.showComet ? 1 : 0, kk = 0.45 + 0.25 * G.heat + (p.burst > 0 ? 0.3 : 0);
     ribs.forEach((rb, q) => {
       let o = 0, m = 0; const a = rb.a;
       for (let i = -1; i < H.length && m < NR; i++) {
         const h = i < 0 ? { x: p.x, y: p.y, s: p.s, a: G.t * 7 } : H[i], j = H[Math.min(H.length - 1, i + 1)] || h, z = p.s - h.s, t = U.sat(z / len);
         let x = h.x, y = h.y;
-        if (q) { const e = h.a + q * Math.PI, rr = 0.42 * U.sat(z * 0.6) * (1 + t); x += Math.cos(e) * rr; y += Math.sin(e) * rr; }
+        // 星の両肩から二本の細い尾を引き、加速すると後方で束ねる。
+        if (q) {
+          const side = (q === 1 ? -1 : 1), a = -.65 * (G.cam.bank || 0);
+          const span = (.59 + .49 * pull) * (1 - t) * side;
+          x += Math.cos(a) * span + .16 * t * Math.sin(h.a);
+          y += Math.sin(a) * span - .1 - .36 * t + .08 * Math.cos(h.a + q);
+        }
         // 向きと視線に直交する方向へ幅をつける
         const dx = j.x - h.x, dy = j.y - h.y, dz = Math.max(0.02, h.s - j.s), ex = eye[0] - x, ey = eye[1] - y, ez = eye[2] - z;
         let wx = dy * ez - dz * ey, wy = dz * ex - dx * ez, wz = dx * ey - dy * ex; const l = Math.hypot(wx, wy, wz) || 1;

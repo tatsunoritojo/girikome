@@ -3,8 +3,8 @@
 (function () {
   const U = GK.U, SH = GK.SH;
   const X = GK.X = {
-    K: { BOX: 0, SPIRE: 1, ROCK: 2, CRYSTAL: 3, BALL: 4, RING: 5, STAR: 6, SHARD: 7, RIB: 8, HEX: 9, POST: 10, BOULDER: 11 },   // POST・BOULDER は当たる物用。凸凹を小さくして、判定と形をそろえてある
-    NK: 12,
+    K: { BOX: 0, SPIRE: 1, ROCK: 2, CRYSTAL: 3, BALL: 4, RING: 5, STAR: 6, SHARD: 7, RIB: 8, HEX: 9, POST: 10, BOULDER: 11, PICKUP: 12 },   // POST・BOULDER は当たる物用。凸凹を小さくして、判定と形をそろえてある
+    NK: 13,
     q: 1, view: 600, back: 40, W: 0, H: 0,
     missing: [], frames: 0        // 表示できなかった絵の記録（F2 のパネルに出す）
   };
@@ -111,10 +111,38 @@
     for (const f of icoTris(1)) tri(o, jit(f[0]), jit(f[1]), jit(f[2]));
     return o;
   }
+  // 小さくても縁が残るよう、表裏に面を取り、中央を一段盛り上げる。
+  function mPickup() {
+    const o = [];
+    const pt = (i, k, z) => {
+      const a = i * Math.PI / 5, r = (i % 2 ? .264 : .535) * k;
+      return [Math.sin(a) * r, Math.cos(a) * r, z];
+    };
+    for (let i = 0; i < 10; i++) {
+      const j = i + 1;
+      quad(o, pt(i, 1, -.07), pt(j, 1, -.07), pt(j, 1, .07), pt(i, 1, .07));
+      for (const dir of [-1, 1]) {
+        const a = pt(i, .83, dir * .124), b = pt(j, .83, dir * .124);
+        quad(o, pt(i, 1, dir * .07), pt(j, 1, dir * .07), b, a);
+        tri(o, a, b, [0, 0, dir * .206]);
+      }
+    }
+    return o;
+  }
   function mCrystal() {
-    const o = [], n = 6, ring = [], T = [0.02, 0.5, 0], B = [0, -0.5, 0.02];
-    for (let i = 0; i < n; i++) { const a = i / n * U.TAU, r = i % 2 ? 0.38 : 0.46; ring.push([Math.cos(a) * r, 0.1 + (i % 3 - 1) * 0.04, Math.sin(a) * r]); }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(o, ring[i], ring[j], T); tri(o, ring[i], ring[j], B); }
+    const o = [], n = 10;
+    const cut = (y, r, offset = 0) => Array.from({length: n}, (_, i) => {
+      const a = (i + offset) / n * U.TAU;
+      return [Math.cos(a) * r, y, Math.sin(a) * r];
+    });
+    const crown = cut(.315, .29, .5), edge = cut(.10, .466), lower = cut(.045, .466);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      tri(o, crown[i], crown[j], [0, .5, 0]);
+      quad(o, crown[i], crown[j], edge[j], edge[i]);
+      quad(o, edge[i], edge[j], lower[j], lower[i]);
+      tri(o, lower[i], lower[j], [0, -.5, 0]);
+    }
     return o;
   }
   // 格子状の曲面（法線は差分で求める）
@@ -222,6 +250,42 @@
   const setInst = (buf, off) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (let i = 0; i < 5; i++) gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, BYTES, off + i * 16); };
 
   // ───────── 初期化 ─────────
+  // 天体の地図は表示した時だけ取得する。小さな惑星には縮小したテクスチャを使う。
+  const worlds = ['mars', 'earth_daymap', 'mercury', 'jupiter', 'neptune'];
+  const maps = new Map();
+  X.mapReady = name => !!maps.get(name);
+  const bindMap = (name, unit, sampler) => {
+    if (!maps.has(name)) {
+      maps.set(name, null);
+      const script = document.createElement('script');
+      script.src = 'art/' + name + '.js';
+      script.onload = () => script.remove();
+      script.onerror = () => { X.missing.push(script.src); script.remove(); };
+      document.head.appendChild(script);
+    }
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, maps.get(name));
+    i1(sampler, unit); gl.activeTexture(gl.TEXTURE0);
+    return X.mapReady(name);
+  };
+  X.map = (name, url) => {
+    const img = new Image();
+    img.onload = () => {
+      const src = document.createElement('canvas');
+      src.width = name === 'stars_milky_way' ? 2048 : name === 'earth_daymap' || name === 'earth_clouds' ? 1024 : 512;
+      src.height = src.width / 2;
+      src.getContext('2d').drawImage(img, 0, 0, src.width, src.height);
+      const m = gl.createTexture(), target = gl.TEXTURE_2D;
+      gl.bindTexture(target, m);
+      gl.texImage2D(target, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(target);
+      maps.set(name, m);
+    };
+    img.onerror = () => X.missing.push('地図 ' + name);
+    img.src = url;
+  };
   X.init = canvas => {
     cv = canvas;
     gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -232,7 +296,8 @@
       try { progs[n] = build(n); }
       catch (e) { if (MUST.includes(n)) throw e; X.missing.push(e.message); if (window.console) console.error(e); }
     }
-    [mBox(), mPrism(7, 5, 0.3, 0.22, 7), mRock(0.26), mCrystal(), mBall(), mTorus(0.5, 0.03, 60, 8), mStar(), mShard(), mRib(), mPrism(6, 1, 0, 0, 1), mPrism(10, 6, 0.09, 0, 7), mRock(0.09)]
+    X.canStar = !!progs.star;
+    [mBox(), mPrism(7, 5, 0.3, 0.22, 7), mRock(0.26), mCrystal(), mBall(), mTorus(0.5, 0.03, 60, 8), mStar(), mShard(), mRib(), mPrism(6, 1, 0, 0, 1), mPrism(10, 6, 0.09, 0, 7), mRock(0.09), mPickup()]
       .forEach((d, i) => {
         meshes[i] = upload(d, true);
         dyn[i] = { a: new Float32Array(ST * 64), n: 0, buf: gl.createBuffer() };
@@ -328,11 +393,17 @@
     if (!rt || rt.w !== w || rt.h !== h || X.dirty) { X.dirty = false; cv.width = w; cv.height = h; allocRt(w, h); }
   };
   // 60fps を守るため、重いときは解像度を下げる（#005）
-  let slow = 0;
+  let slow = 0, stable = 0;
   X.adapt = ms => {
-    if (ms > 200) return;
+    if (ms > 200 || ms <= 0) return;
     slow = ms > 21.5 ? slow + 1 : Math.max(0, slow - 1.5);
-    if (slow > 50 && X.q > 0.5) { X.q = Math.max(0.5, X.q * 0.85); if (X.q < 0.75) X.msaa = false; X.dirty = true; slow = -60; }
+    // 上げ下げを繰り返さないよう、戻すときだけ約6秒の余裕を見る。
+    stable = X.q < 1 && ms < 18.5 ? stable + ms : Math.max(0, stable - 250);
+    if (slow > 50 && X.q > .5) X.q = Math.max(.5, X.q * .85);
+    else if (stable > 6000) X.q = Math.min(1, X.q + .15);
+    else return;
+    X.msaa = X.q >= .75;
+    X.dirty = true; slow = -60; stable = 0;
   };
 
   // ───────── 登録 ─────────
@@ -419,24 +490,35 @@
 
     // 空
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
-    use('sky'); common(); skyU(); f3('uR', C.R); f3('uU', C.U); f3('uF', C.F); f2('uTan', tanY * asp, tanY);
-    gl.bindVertexArray(vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!E.gallery || !progs.showcase) {
+      use('sky'); common(); skyU();
+      if (E.sky === 4) {
+        f1('uNeptune', +bindMap('neptune', 4, 'tNeptune'));
+        bindMap('stars_milky_way', 3, 'tGalaxy');
+      }
+      f3('uR', C.R); f3('uU', C.U); f3('uF', C.F); f2('uTan', tanY * asp, tanY);
+      gl.bindVertexArray(vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
-    // 惑星。sky：空の奥（岩に隠れる）。それ以外：仕上げのあとに、メニューの手前へ描く
-    const orbs = sky => {
-      if (!progs.planet || !E.orbs.some(q => !!q.sky === sky)) return;
-      use('planet'); gl.bindVertexArray(vaoQuad); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); f1('uLin', sky ? 1 : 0);
+    // 惑星は仕上げの後に重ねて、地図の色を保つ。
+    const orbs = () => {
+      if (!progs.planet || !E.orbs.length) return;
+      use('planet'); gl.bindVertexArray(vaoQuad); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      f1('uChart', +(E.scene === 4));
       for (const q of E.orbs) {
-        if (!!q.sky !== sky) continue; const k = q.r * 1.95;
+        const k = q.r * 1.95;
+        f1('uMapOn', +bindMap(worlds[q.type], 3, 'tMap'));
+        if (q.type === 1) f1('uCloudOn', +bindMap('earth_clouds', 4, 'tCloud'));
         f4('uB', q.x / X.W * 2 - 1, 1 - q.y / X.H * 2, k / X.W * 2, k / X.H * 2); i1('uT', q.type); f4('uK', q.land, q.ring, q.moon ? 1 : 0, q.core ? 1 : 0); f4('uM', E.time + q.type * 7, E.beat, q.a, q.glow || 0); f3('uC', q.col);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       gl.disable(gl.BLEND);
     };
-    orbs(true);
 
     const solids = mirror => {
-      use('solid'); common(); f1('uMirror', mirror ? 1 : 0); i1('uMode', E.mode); f1('uAura', E.aura); f4('uHit', E.hit[0], E.hit[1], E.hit[2], E.hit[3]); f1('uSlack', E.slack); f4('uMark', E.mark[0], E.mark[1], E.mark[2], E.mark[3]); f4('uNext', E.next[0], E.next[1], E.next[2], E.next[3]); f1('uNight', E.mix);
+      use('solid'); common();
+      f1('uRock', +(E.sky === 4 && bindMap('mercury', 5, 'tRock')));
+      f1('uMirror', mirror ? 1 : 0); i1('uMode', E.mode); f1('uAura', E.aura); f4('uHit', E.hit[0], E.hit[1], E.hit[2], E.hit[3]); f1('uSlack', E.slack); f4('uMark', E.mark[0], E.mark[1], E.mark[2], E.mark[3]); f4('uNext', E.next[0], E.next[1], E.next[2], E.next[3]); f1('uNight', E.mix);
       for (let i = 0; i < 6; i++) {
         const p = E.pulses[i];
         if (p) { f4('uPulse[' + i + ']', p.x, p.y, E.s0 - p.s, p.r); f3('uPulseA[' + i + ']', [p.amp, p.tail, p.hue]); }
@@ -452,6 +534,37 @@
         if (d.n) { setInst(d.buf, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, meshes[k].n, d.n); }
       }
     };
+    // 本編では地形と同じ深度で描く。タイトルと結果の顔は専用の正投影。
+    const star = (mirror, s = E.star) => {
+      if (!s || (mirror && s.hero)) return;
+      const model = s.model;
+      use('star'); common(); gl.bindVertexArray(model.vao);
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+      if (s.hero && s === E.star) gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.CULL_FACE); gl.frontFace(mirror ? gl.CW : gl.CCW);
+      if (!mirror) gl.disable(gl.BLEND);
+      f1('uMirror', +mirror); f3('uPos', s.pos); f3('uScale', s.scale); f3('uAngles', s.angles);
+      f4('uTint', ...s.tint); f4('uHero', ...(s.hero || [0, 0, 0, 0]));
+      f1('uStudio', +(E.scene === 2));
+      f1('uLocked', s.locked ? 1 : 0); f1('uFlash', s.flash); f1('uPower', s.power); f3('uFlex', s.flex || [0, 0, 0]);
+      let last = -1;
+      for (const d of model.draws) {
+        const n = model.nodes[d.part], m = model.materials[d.mat];
+        if (!n.visible || (E.scene === 2 && n.ink)) continue;
+        if (last !== d.part) {
+          gl.uniform1fv(loc('uWeights[0]'), n.weights); gl.uniform4fv(loc('uRot'), n.rotation);
+          f3('uMove', n.translation); f1('uRound', +n.round); last = d.part;
+        }
+        if (m.color[3] < 1) {
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        }
+        f4('uBase', ...m.color); f4('uMat', m.unlit ? -1 : m.rough, m.metal, m.spec, m.coat);
+        f3('uEmit', m.gain === 1 ? m.emit : m.emit.map(v => v * m.gain));
+        gl.drawElements(gl.TRIANGLES, d.count, gl.UNSIGNED_SHORT, d.offset);
+      }
+      gl.disable(gl.CULL_FACE); gl.frontFace(gl.CCW);
+      gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
     const ribbons = mirror => {
       if (!X.ribbons.length || !progs.ribbon) return;
       use('ribbon'); common(); f1('uMirror', mirror ? 1 : 0); gl.bindVertexArray(vaoRib);
@@ -463,21 +576,21 @@
     };
 
     // 水面：映り込みは上下反転でもう一度描く
-    if (E.water && progs.water) {
+    if (!E.gallery && E.water && progs.water) {
       use('water'); common(); skyU(); gl.bindVertexArray(vaoWater); gl.drawArrays(gl.TRIANGLE_STRIP, 0, waterN);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      solids(true);
+      solids(true); star(true);
       gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); ribbons(true);
       gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.depthFunc(gl.ALWAYS);
       use('water'); common(); skyU(); gl.bindVertexArray(vaoWater); gl.drawArrays(gl.TRIANGLE_STRIP, 0, waterN);
       gl.colorMask(true, true, true, true);
     }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
-    solids(false);
+    if (!E.gallery) solids(false);
 
-    if (E.whales.length && progs.whale) {
-      use('whale'); common(); gl.bindVertexArray(whale.vao);
+    if (!E.gallery && E.whales.length && progs.whale) {
+      use('whale'); common(); bindMap('stars_milky_way', 3, 'tSky'); gl.bindVertexArray(whale.vao);
       for (const w of E.whales) {
         f4('uWPos', w.x, w.y, E.s0 - w.s, w.scale); i1('uWMode', w.mode); f1('uWRoll', w.roll || 0);
         if (w.mode === 0) f4('uWA', w.dir, w.amp, w.phase, 0); else f4('uWA', w.radius, w.angle, 0, 0);
@@ -501,6 +614,16 @@
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, X.parts.a.subarray(0, X.parts.n * 14));
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, X.parts.n);
     }
+    if (E.hero && progs.showcase) {
+      gl.disable(gl.DEPTH_TEST);
+      use('showcase'); gl.bindVertexArray(vaoEmpty);
+      if (E.scene !== 3) bindMap('stars_milky_way', 3, 'tSky');
+      f1('uArrival', E.arrival);
+      i1('uScene', E.scene); f4('uHero', ...E.hero); f1('uTime', E.time); f3('uAccent', E.accent);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    star(false);
+    for (const face of E.faces) star(false, face);
     if (E.gauge && E.gauge.a > 0.01 && progs.gauge) {
       const g = E.gauge; gl.disable(gl.DEPTH_TEST);
       use('gauge'); common(); f4('uQ', g.x, g.y, 0, g.r); f4('uV', g.v, g.tick, g.a, E.time); f3('uC', g.col);
@@ -546,7 +669,7 @@
     f1('uEx', po.ex); f1('uBloom', po.bloom); f1('uRay', rk); f1('uBlur', po.blur); f1('uCA', po.ca); f1('uVig', po.vig);
     f1('uFlash', po.flash); f3('uFlashC', po.flashC); f1('uInv', po.inv); f1('uSat', po.sat); f1('uTime', E.time); f1('uDim', po.dim); f1('uAsp', asp); f2('uCen', 0.5, 0.5);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0); orbs(false); gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0); orbs(); gl.bindVertexArray(null);
     if (X.frames < 40) {                                                    // 描画の失敗は例外にならないので、はじめの間だけ調べる（毎回調べると重い）
       X.frames++; const er = gl.getError();
       if (er && !X.missing.some(q => q.startsWith('GL '))) X.missing.push('GL エラー 0x' + er.toString(16) + '（' + X.frames + 'コマ目）');

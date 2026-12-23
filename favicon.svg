@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>もち星</title>
+  <defs>
+    <radialGradient id="gold" cx=".43" cy=".36" r=".66">
+      <stop stop-color="#fff46a"/><stop offset=".54" stop-color="#ffda12"/>
+      <stop offset=".84" stop-color="#ffac0d"/><stop offset="1" stop-color="#ff7114"/>
+    </radialGradient>
+  </defs>
+  <path d="M29 32Q33 26 34 22Q24 25 23 15Q28 18 33 11C43 -1 57 2 63 17L69 31L80 32C95 33 97 47 88 55L76 65L78 77C81 91 69 96 58 90L48 84L36 90C23 96 13 90 16 76L19 65L7 55C-2 46 2 34 15 33Z"
+        fill="url(#gold)" stroke="#742814" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M38 14Q47 5 56 14Q49 12 38 17ZM10 44Q10 38 21 38Q15 44 10 44Z" fill="#fff9ce"/>
+  <g fill="#351519">
+    <ellipse cx="33" cy="45" rx="5.5" ry="10"/><ellipse cx="63" cy="45" rx="5.5" ry="10"/>
+    <path d="M37 57Q48 59 59 57C58 79 38 79 37 57Z"/>
+  </g>
+  <g fill="#fff">
+    <ellipse cx="34" cy="41" rx="2.5" ry="3.5"/><ellipse cx="64" cy="41" rx="2.5" ry="3.5"/>
+    <path d="M43 58H53Q53 63 48 63Q43 63 43 58"/>
+  </g>
+  <g fill="#ff7752">
+    <ellipse cx="24" cy="56" rx="7" ry="4.7"/><ellipse cx="72" cy="56" rx="7" ry="4.7"/>
+    <path d="M42 68Q48 62 54 68Q48 76 42 68"/>
+  </g>
+</svg>

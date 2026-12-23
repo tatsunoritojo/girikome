@@ -7,17 +7,27 @@
   const G = GK.G = {
     mode: 'boot', view: 'title', t: 0, stage: 0, st: ST[0], song: 0, beat: 0, pulse: 0, stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, mult: 1, maxMul: 1, risk: 0, split: [], score: 0, total: 0, starN: 0, noteN: 0,
     mods: newMods(), cards: [], waves: [], off: 0, calm: 1, showComet: true, white: 0, dim: 0, whaleHit: 0, jump: null, eye: null, glyph: null, finale: null, final: null, lineCol: [1, 1, 1],
-    p: { x: 0, y: 6, s: 0, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, burstMax: 1, power: 0, charge: 0, hold: false, full: false, tx: 0, ty: 6, spin: 0, spinV: 0, wob: 0, fall: 50, wet: 0, hurtT: 0 },
+    p: { x: 0, y: 6, s: 0, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, burstMax: 1, pressedAt: 0, launchedAt: 0, power: 0, charge: 0, hold: false, full: false, tx: 0, ty: 6, spin: 0, spinV: 0, wob: 0, fall: 50, wet: 0, hurtT: 0 },
     cam: { x: 0, y: 6, tx: 0, ty: 6, back: 11.5, fov: 64, roll: 0, mix: 1, last: 'title' }
   };
   V.init(G);
-  const p = G.p, TAIL0 = [1.7, 0.85, 0.3];
+  const p = G.p;
 
   // ───────── 小物 ─────────
   const pop = (t, c, dx, dy, sub) => { const q = X.project(p.x + (dx || 0), p.y + 1.7 + (dy || 0), 0); if (q) UI.pop(t, c, clamp(q[0], 70, X.W - 70), clamp(q[1], 60, X.H - 70), sub); };
-  const opened = () => GK.SKINS.map(s => s.open());
-  const newSkins = was => GK.SKINS.forEach((s, i) => { if (!was[i] && s.open()) { UI.toast('すがた「' + s.name + '」を てにいれた！', 'タイトルの「すがた」で きがえられます'); S.fanfare(); S.cheer(1.2); } });
-  const ach = id => { if (U.save.ach[id]) return; const was = opened(); U.save.ach[id] = 1; U.store(); const a = GK.ACH.find(q => q.id === id); if (a) { UI.toast('★ ' + a.name, '彗星座に 星がともった'); S.heart(); } newSkins(was); };
+  const rewards = GK.SKINS.concat(GK.Stars.list);
+  const opened = () => rewards.map(s => s.open());
+  const announced = new Set();
+  function newRewards(was) {
+    if (G.bot) return;
+    rewards.forEach((s, i) => {
+      if (was[i] || !s.open() || announced.has(s)) return;
+      announced.add(s);
+      UI.toast((s.id ? '星' : 'すがた') + '「' + s.name + '」を てにいれた！', s.id ? 'タイトルの「星を選ぶ」で使えます' : 'タイトルの「すがた」で きがえられます');
+      S.fanfare(); S.cheer(1.2);
+    });
+  }
+  const ach = id => { if (U.save.ach[id]) return; const was = opened(); U.save.ach[id] = 1; U.store(); const a = GK.ACH.find(q => q.id === id); if (a) { UI.toast('★ ' + a.name, '彗星座に 星がともった'); S.heart(); } newRewards(was); };
   // 取った物を、その場で記録に残す。途中でやめても消えない
   const keep = (k, o) => { if (o.old || G.bot) return; const i = G.stage, q = U.save[k][i]; U.save[k][i] = q.slice(0, o.n) + '1' + q.slice(o.n + 1); };
   const allStars = () => G.starN >= W.starTotal && (G.stage !== 3 || G.noteN >= W.noteTotal), allGems = () => W.gemTotal > 0 && G.gemN >= W.gemTotal;
@@ -119,10 +129,17 @@
     if (p.hold) heat(-P.heat.hold * h); else heat(-P.heat.fade * h);
     if (p.inv > 0) p.inv -= h;
     if (p.burst > 0) p.burst -= h;
-    if (I.hold && !p.hold && p.burst <= 0) { p.hold = true; p.full = p.charge >= 1; S.chargeOn(); }
+    if (I.hold && !p.hold && p.burst <= 0) {
+      p.hold = true; p.pressedAt = G.t; p.full = p.charge >= 1; S.chargeOn();
+      I.rumble(.05, .22, 36);
+    }
     if (!p.hold) return;
     charge(P.hold.rate * G.mods.rate * h * (G.finale ? 1.4 : 1));
-    if (p.charge >= 1 && !p.full) { p.full = true; S.full(); F.sparkle(p.x, p.y, p.s, [1, 0.85, 0.4], 12, p.v); pop('まんたん！', 'full'); I.rumble(0.1, 0.4, 70); }
+    if (p.charge >= 1 && !p.full) {
+      p.full = true; S.full(); F.sparkle(p.x, p.y, p.s, [1, .85, .4], 14, p.v);
+      F.ring(p.x, p.y, p.s + .6, p.v, 3.7, F.tailCol, .26);
+      I.rumble(.17, .52, 74);
+    }
     if (!I.hold) { dropHold(); if (p.charge >= P.hold.minRelease) burst(); else dud(); }
   }
   function dud() {                                                        // たまっていなくても、必ず反応する（#104）
@@ -132,9 +149,10 @@
     let c = p.charge;
     if (G.st.id === 'beat' && Math.abs(G.beat - Math.round(G.beat)) < 0.17) { c = Math.min(1, c + 0.25); gain(6); pop('ノッた！', 'full', 0, 0.8); }
     heat(P.heat.burst * c); p.power = c; p.burstMax = p.burst = G.finale ? 3 : lerp(P.burst.dur0, P.burst.dur1, c) * G.mods.dur; p.charge = 0; p.full = false;
-    p.inv = Math.max(p.inv, p.burst + 0.22); p.spinV = 20 + 12 * c;
+    p.inv = Math.max(p.inv, p.burst + 0.22); p.launchedAt = G.t;
     if (G.st.id !== 'beat') p.v += P.burst.speedAdd * (0.4 + 0.4 * c);
-    S.burst(c); A.duck(0.7, 0.2); F.burst(p.x, p.y, p.s, c, F.tailCol, p.v); F.shake(c > 0.7 ? 1 : 0); I.rumble(0.5, 0.7, 170);
+    S.burst(c); A.duck(0.7, 0.2); F.burst(p.x, p.y, p.s, c, F.tailCol, p.v); F.shake(c > 0.7 ? 1 : 0);
+    I.rumble(.18 + .53 * c, .7, 65 + 85 * c);
     if (G.stage === 2 || inside()) { V.wave(p.x, p.y, p.s, 1.1 + 0.8 * c, 46 + 30 * c, inside() ? 1 : 0); S.wave(true); }
   }
 
@@ -146,7 +164,7 @@
     raise(thin ? P.mult.thin : P.mult.up[t]); const got = gain(g.days[t] * (thin ? 1.5 : 1)); if (t === 2) { G.risk += got; UI.bump(); }
     S.graze(t, G.combo); F.graze(p.x, p.y, p.s, nx, ny, t, p.v);
     if (t === 2) { G.just++; G.justRun++; stop(P.stop.just); F.shake(thin ? 1 : 0); I.rumble(0.2, 0.5, 60); if (G.justRun >= 5) ach('just5'); } else G.justRun = 0;
-    if (t) pop(thin ? 'かみひとえ！' : t === 2 ? 'ギリギリ！' : 'ギリ', t === 2 ? 'just' : 'near', nx * 2.4, ny * 2 - 1, t === 2 ? '＋' + GK.lifeText(got) : '');
+    if (t) UI.graze(p, thin, t === 2 ? '＋' + GK.lifeText(got) : '');
     if (G.stage === 2 || inside()) { V.wave(p.x, p.y, p.s, 0.5 + 0.35 * t, 22 + 9 * t, inside() ? 1 : 0); S.wave(false); }
     const n = G.combo; if (n === 10 || n === 25 || n === 50 || n % 100 === 0) { pop(n + ' れんぞく！', 'full', 0, 1.2); S.cheer(0.6); }
   }
@@ -329,7 +347,7 @@
     G.total += G.score; U.store();
     G.picks = G.stage === 3 ? (G.noteN >= W.noteTotal * P.cardStars ? 2 : 1) : G.starN >= Math.ceil(W.starTotal * P.cardStars) ? 2 : 1; if (fs) G.picks = 3; G.bonusHp = fg;
     G.res = { stage: i, score: G.score, stars: G.starN, starTotal: W.starTotal, just: G.just, risk: G.risk, mul: G.maxMul, hits: G.hits, rank: rk, best, old, attack: G.attack, gems: G.gemN, gemTotal: W.gemTotal, notes: G.noteN, noteTotal: W.noteTotal, fs, fg, p0: st0, p1: GK.planet(i) };
-    if (!G.bot) newSkins(was);
+    newRewards(was);
   }
   function clear() {
     G.mode = 'clear'; G.view = 'front'; G.clearT = 0; dropHold(); p.burst = 0; p.charge = 0; p.inv = 0; p.spinV = 26; UI.hint(null); A.water(0);
@@ -347,7 +365,12 @@
   const again = () => { G.total -= G.score; start(G.stage); };                 // 同じ強さのまま、もう一度
   const take = c => { c.apply(G.mods); G.cards.push(c.id); dress(c.col); };
   // しっぽの色：着がえていれば その色、そうでなければ 最後に取った強化の色
-  function dress(col) { const s = GK.SKINS[U.save.skin] || GK.SKINS[0], c = s.tail && s.tail !== 'rainbow' ? s.tail : col; F.tailCol = c ? U.col(c, 1.9) : TAIL0.slice(); G.skin = { body: U.col(s.body, 1.1), rainbow: s.tail === 'rainbow' }; }
+  function dress(col) {
+    const s = GK.SKINS[U.save.skin] || GK.SKINS[0];
+    const c = s.tail && s.tail !== 'rainbow' ? s.tail : col || GK.Stars.current().color;
+    F.tailCol = U.col(c, 1.9);
+    G.skin = { body: U.col(s.body, 1.1), rainbow: s.tail === 'rainbow' };
+  }
   GK.dress = dress;
   function reward() {
     if (G.stage >= 4) { UI.ending(G.total, toTitle); return; }
@@ -416,7 +439,7 @@
     dropHold(); G.off = 0; G.stage = 0; G.st = ST[0]; W.title(); F.clear(); F.water = true; F.fall = false; dress(); A.squeeze(false); A.water(0.01);
     Object.assign(G, { mode: 'title', view: 'title', stop: 0, heat: 0, combo: 0, jump: null, eye: null, glyph: null, finale: null, final: null, white: 0, dim: 0, whaleHit: 0, showComet: true, titleT: 2 });
     G.waves.length = 0; G.cam.mix = 1; G.cam.last = 'title';
-    Object.assign(p, { s: 0, x: 0, y: 6, tx: 0, ty: 6, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, charge: 0, hold: false, hurtT: 0, wet: 0, spin: 0 });
+    Object.assign(p, { s: 0, x: 0, y: 6, tx: 0, ty: 6, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, charge: 0, hold: false, hurtT: 0, wet: 0, spin: 0, spinV: 0, wob: 0 });
     V.snap(); I.gyroZero(); anchor(); music('graze', { level: 0 }); ready('graze'); UI.hint(null); UI.accent(ST[0].color); UI.title(); constel(true);
   }
   GK.toTitle = toTitle;
@@ -524,6 +547,6 @@
   try {
     U.load(); W.count(); UI.init(); I.init(); GK.quality(); if (U.save.opt.gyro && I.phone()) I.gyroStart(true);
     if (!X.init(document.getElementById('gl'))) GK.fatal('このブラウザでは WebGL2 が使えないため、遊べません。\nChrome / Edge / Safari / Firefox の新しい版で開いてください。');
-    else { X.resize(); toTitle(); if (U.moved) { U.store(); UI.toast('点の数えかたが 変わりました', '記録は 新しく とりなおします'); } if (location.hash === '#debug') UI.debug(); requestAnimationFrame(t => { last = t; frame(t); }); }
+    else { X.resize(); GK.Stars.init(); toTitle(); if (U.moved) { U.store(); UI.toast('点の数えかたが 変わりました', '記録は 新しく とりなおします'); } if (location.hash === '#debug') UI.debug(); requestAnimationFrame(t => { last = t; frame(t); }); }
   } catch (e) { GK.fatal(e); }
 })();

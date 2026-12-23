@@ -27,18 +27,19 @@ vec3 bendW(vec3 w){ float d=max(0.,-w.z); return vec3(w.xy+uBend*d*d,w.z); }
 uniform int uSky; uniform vec3 uSun; uniform float uTime,uMix,uDawn,uBeat,uRun,uCity; uniform vec3 uHue;
 vec3 skyDawn(vec3 d){
   float y=max(d.y,0.), sd=max(dot(d,uSun),0.);
-  vec3 hor=vec3(1.05,.42,.22), mid=vec3(.48,.28,.44), top=vec3(.045,.12,.33);
-  vec3 c=mix(hor,mid,smoothstep(0.,.24,y)); c=mix(c,top,smoothstep(.1,.72,y));
+  vec3 hor=vec3(1.15,.41,.16), mid=vec3(.39,.17,.39), top=vec3(.025,.09,.33);
+  vec3 c=mix(hor,mid,smoothstep(.035,.29,y)); c=mix(c,top,smoothstep(.12,.56,y));
   float az=smoothstep(-.4,1.,dot(normalize(d.xz+vec2(1e-4)),normalize(uSun.xz+vec2(1e-4))));
   c=mix(c*vec3(.40,.50,.88),c,az);
-  vec2 uv=d.xz/(y+.13)*.9;
-  float n=fbm(uv*vec2(.5,1.35)+vec2(uTime*.006,uRun*.0006));
-  float cl=smoothstep(.48,.76,n)*smoothstep(.02,.18,y)*(1.-smoothstep(.55,.95,y));
-  vec3 cc=mix(vec3(.46,.20,.34),vec3(1.25,.58,.34),clamp(pow(sd,3.)*.95+.08,0.,1.));
-  c=mix(c,cc,cl*.78);
-  c+=vec3(1.7,.82,.36)*pow(sd,8.)*.16;
-  c+=vec3(2.6,1.5,.7)*pow(sd,80.)*.3;
-  c+=vec3(4.5,3.,1.5)*smoothstep(.9980,.9989,sd);
+  vec2 uv=d.xz/(y+.16)*vec2(1.65,4.1)+vec2(uTime*.014,uRun*.001);
+  float n=fbm(uv);
+  float cl=smoothstep(.44,.59,n)*smoothstep(.025,.2,y)*(1.-smoothstep(.55,.95,y));
+  vec3 cc=mix(vec3(.14,.073,.23),vec3(.83,.23,.19),pow(sd,5.));
+  cc+=vec3(1.35,.66,.32)*(1.-smoothstep(.48,.64,n))*az;
+  c=mix(c,cc,cl*.84);
+  c+=vec3(1.3,.46,.13)*pow(sd,12.)*.19;
+  c+=vec3(2.2,1.1,.48)*pow(sd,105.)*.33;
+  c+=vec3(3.8,2.9,1.45)*smoothstep(.9977,.9981,sd);
   return c;
 }
 vec3 skyFall(vec3 d){
@@ -46,35 +47,67 @@ vec3 skyFall(vec3 d){
   vec3 day=mix(vec3(.42,.62,.84),vec3(.06,.24,.66),smoothstep(0.,.9,-e));
   vec2 uv=d.xy/max(e,.07);
   float n=fbm(uv*2.1+uTime*vec2(.012,.02)), n2=fbm(uv*5.2+n*2.2);
-  vec3 cl=mix(vec3(.10,.25,.56),vec3(.36,.44,.56),smoothstep(.28,.78,n*.62+n2*.5));
+  float cloud=n*.65+n2*.45;
+  vec3 cl=mix(vec3(.035,.14,.41),vec3(.49,.61,.83),smoothstep(.39,.69,cloud));
+  cl+=vec3(.30,.19,.12)*smoothstep(.56,.7,cloud)*(1.-smoothstep(.7,.78,cloud));
   day=mix(day,cl,smoothstep(.03,.34,e));
   vec3 ngt=mix(vec3(.80,.24,.46),vec3(.035,.045,.19),smoothstep(-.02,.5,-e));
   vec2 g=uv*uCity; vec2 a=abs(fract(g)-.5), b=abs(fract(g*.2)-.5);
   float road=smoothstep(.42,.5,max(a.x,a.y)), big=smoothstep(.455,.5,max(b.x,b.y));
-  float hw=h21(floor(g*7.)), win=step(.66,hw);
-  vec3 c=vec3(.016,.014,.055)+vec3(1.1,.5,.24)*road*.45+vec3(1.7,.95,.5)*big*1.1
-        +mix(vec3(1.,.7,.36),vec3(.36,.78,1.2),step(.6,h21(floor(g*1.5))))*win*.5;
+  vec2 block=g*9., spots=abs(fract(block)-.5);
+  float hw=h21(floor(block)), win=step(.68,hw)*(1.-smoothstep(.12,.41,length(spots)));
+  vec3 c=vec3(.013,.016,.064)+vec3(.41,.21,.35)*road*.39+vec3(.85,.42,.18)*big*.58
+        +mix(vec3(.81,.48,.24),vec3(.18,.56,.95),step(.6,h21(floor(g*1.5))))*win*.54;
+  float lanes=1.-smoothstep(.008,.024,abs(a.y-.456));
+  float lights=smoothstep(.79,.97,sin((g.x-uTime*.19*sign(fract(g.y)-.5))*21.+h21(floor(g))*125.));
+  c+=vec3(.85,.42,.18)*lanes*lights*.65;
   ngt=mix(ngt,c,smoothstep(.06,.46,e));
   return mix(day,ngt,uMix);
 }
-vec3 skyDark(vec3 d){ return vec3(.0025,.005,.011)+vec3(.008,.018,.034)*pow(max(-d.z,0.),14.); }
+vec3 skyDark(vec3 d){
+  float flow=vn(d.xy*4.+vec2(0.,uTime*.05));
+  float band=exp(-sq((d.x+.38*d.y+.09*flow)*5.));
+  vec3 c=vec3(.002,.004,.012)+vec3(.008,.02,.052)*pow(max(-d.z,0.),8.);
+  return c+vec3(.009,.024,.044)*band*flow+vec3(.04,.18,.32)*stars(d,36.);
+}
 vec3 skyBeat(vec3 d){
   float a=atan(d.y,d.x), z=max(-d.z,0.);
   float ray=pow(max(.5+.5*cos(a*10.+uTime*.35),0.),10.)+.6*pow(max(.5+.5*cos(a*7.-uTime*.22+1.),0.),16.);
   vec3 c=mix(vec3(.018,.004,.05),vec3(.10,.012,.13),pow(z,3.));
   c+=uHue*ray*(.05+.16*uBeat)*pow(z,2.);
-  c+=mix(uHue,vec3(1.),.4)*pow(z,60.)*(.5+1.9*uBeat);
+  float streak=smoothstep(.93,1.,cos(a*52.+uTime*.16));
+  c+=uHue*streak*.14*pow(z,3.)*(.3+.7*uBeat);
+  c+=mix(uHue,vec3(1.),.4)*pow(z,60.)*(.28+1.18*uBeat);
   return c+vec3(.6,.7,1.)*stars(d,70.)*.5;
 }
+uniform sampler2D tNeptune,tGalaxy;
+uniform float uNeptune;
 vec3 skyNight(vec3 d){
   vec3 c=mix(vec3(.05,.075,.21),vec3(.008,.012,.045),smoothstep(0.,.7,abs(d.y)));
   float band=exp(-sq(dot(d,normalize(vec3(.5,.62,.35)))*2.6));
   float n=fbm(d.xy*3.6+d.z*1.7);
   c+=band*mix(vec3(.12,.07,.26),vec3(.34,.26,.34),n)*smoothstep(.22,.85,n)*1.1;
   c+=(stars(d,60.)*vec3(1.7,1.8,2.2)+stars(d.yzx,104.)*vec3(1.5,1.25,1.))*(1.+band);
+  // オーロラの奥に天の川と海王星。視線から円盤を求めるので画角が変わっても球形を保つ。
+  vec2 uvSky=vec2(atan(d.x,-d.z)/6.283185+.5,.51-asin(clamp(d.y,-1.,1.))*.43);
+  vec3 sky=texture(tGalaxy,uvSky).rgb;
+  c+=sky*sky*vec3(.54,.77,1.15);
+  vec2 delta=d.xy/max(.1,-d.z)-vec2(-.585,.217);
+  vec2 disk=mat2(.928,-.37,.37,.928)*delta/.21;
+  float radius=length(disk);
+  if(uNeptune>.5 && d.z<0. && radius<1.36){
+    vec3 local=vec3(disk,sqrt(max(0.,1.-radius*radius)));
+    vec2 uv=vec2(atan(local.x,local.z)/6.283185+.43+uTime*.0017,.5-asin(clamp(local.y,-1.,1.))/3.14159);
+    vec3 map=texture(tNeptune,uv).rgb;
+    float l=max(0.,dot(local,normalize(vec3(.94,.54,.06))));
+    vec3 haze=vec3(.07,.3,.65)*exp(-abs(radius-1.)*17.);
+    vec3 sphere=vec3(.01,.027,.105)+map*map*(.06+l*1.22);
+    c=mix(c,sphere,1.-smoothstep(.99,1.01,radius))+haze*(.18+l);
+  }
   float w=.30+.16*vn(vec2(d.x*2.5+uTime*.07,1.));
   float au=exp(-sq((d.y-w)*6.5))*(.35+.65*vn(vec2(d.x*24.+uTime*.35,3.)));
-  c+=mix(vec3(.04,.85,.52),vec3(.46,.18,.92),clamp((d.y-.2)*3.2,0.,1.))*au*.34*smoothstep(-.2,.7,-d.z);
+  float thread=vn(vec2(d.x*95.+uTime*.8,d.y*1.3+uTime*.16));
+  c+=mix(vec3(.04,.85,.62),vec3(.46,.18,.92),clamp((d.y-.2)*3.2,0.,1.))*au*(.33+.41*thread)*smoothstep(-.2,.7,-d.z);
   if(d.y<.03){
     vec2 uv=d.xz/(max(-d.y,0.)+.05)*.55+vec2(0.,-uRun*.004);
     float m=fbm(uv*1.3);
@@ -124,7 +157,7 @@ void main(){
 in vec3 vW,vU,vN,vL; flat in vec3 vS; flat in vec4 vC; flat in vec4 vE;
 uniform vec3 uEye,uSun,uSunC,uSkyC,uGndC,uFog,uFogSun,uRim,uEdge,uUp,uCometC;
 uniform vec4 uComet,uHit,uMark,uNext; uniform float uFogD,uTime,uBeat,uS0,uMirror,uAura,uNight,uSlack;
-uniform int uMode,uKind;
+uniform int uMode,uKind; uniform sampler2D tRock; uniform float uRock;
 uniform vec4 uPulse[6]; uniform vec3 uPulseA[6];
 out vec4 o;
 void main(){
@@ -149,9 +182,20 @@ void main(){
     float pul=.82+.18*sin(uTime*5.+seed*40.);
     vec3 H=normalize(V+normalize(vec3(.3,.9,.4)));
     col=base*(fac*.8+fr*1.5)*(pul+emi)+vec3(1.4)*pow(max(dot(N,H),0.),40.);
+    vec3 cut=vL/max(vS,vec3(.0001));
+    float edge=1.-smoothstep(.02,.04,abs(cut.y-.073));
+    float refl=sin(dot(reflect(-V,N),vec3(4.,7.,6.))+uTime);
+    col+=vec3(.57,1.,.91)*(.4*edge+.51*smoothstep(.68,1.,refl)*(.3+nv));
+    col+=base*exp(-abs(cut.y+.18)*7.)*.46;
     if(uKind==0) col+=base*2.*(1.-smoothstep(.04,.1+fw,ed));
   } else if(pat==4){                            // 星
-    col=base*(.5+.8*nv+emi)+vec3(1.,.9,.6)*fr*.7;
+    vec3 pos=vL/max(vS,vec3(.0001));
+    float glint=pow(max(dot(N,normalize(V+vec3(-.55,.8,.35))),0.),32.);
+    float bevel=smoothstep(.068,.122,abs(pos.z));
+    float shine=1.-smoothstep(.012,.087,abs(pos.x-.4*pos.y-.8*sin(uTime*2.35+seed)));
+    col=base*(.28+.91*nv+emi)*mix(vec3(1.,.39,.17),vec3(1.,1.17,.87),.5+.5*N.y);
+    col*=.69+.43*bevel;
+    col+=vec3(1.45,1.17,.73)*(glint+.56*shine)+base*.65*smoothstep(.17,.21,abs(pos.z));
   } else if(pat==5){                            // 大きな目
     vec3 q=normalize(vL/vS); float a=atan(q.y,q.x), pd=length(q.xy*vec2(1.7,.72)), ir=length(q.xy);
     col=vec3(.10,.13,.20)*(.4+.6*nv);
@@ -177,7 +221,7 @@ void main(){
       float cl=(1.-smoothstep(0.,fq*1.7,abs(fract(cq-.5)-.5)))*(1.-smoothstep(.12,.45,fq));
       vec3 g=ws*2.6; vec3 fg=fract(g)-.5; float dt=step(.62,h31(floor(g)))*(1.-smoothstep(.12,.46,length(fg)));
       float e1=uKind==0?1.-smoothstep(.03,.075+fw*1.5,ed):smoothstep(.35,.9,fr);
-      float ln=max(e1,max(cl*.42,dt*.75*(1.-smoothstep(40.,130.,dist))));
+      float ln=max(e1,max(cl*.28,dt*.52*(1.-smoothstep(30.,105.,dist))));
       float fill=.05+.13*nv; vec3 pc=vec3(0.);
       for(int i=0;i<6;i++){
         float r=uPulse[i].w; if(r<=0.) continue;
@@ -186,7 +230,12 @@ void main(){
         pc+=a*mix(vec3(.32,.78,1.),vec3(1.,.55,.22),uPulseA[i].z);
       }
       float da=distance(vU,uComet.xyz), au=exp(-da*da/(uAura*uAura));
-      col=(pc*(ln*1.25+fill)+vec3(1.,.82,.55)*au*(ln*.55+fill*.7))*mix(vec3(1.),base*2.,.5);
+      bool inside=uFog.r>uFog.b;
+      vec3 echo=inside?vec3(.96,.31,.16):vec3(.2,.73,1.);
+      float vein=vn(ws.xy*.23+ws.z*.12);
+      float gleam=exp(-sq((vein-.5)*15.))*(.3+.7*fr);
+      col=(pc*(ln*1.25+fill+gleam*.35)+echo*au*(ln*.65+fill*.84+gleam*.13))*mix(vec3(1.),base*2.,.5);
+      col+=echo*(.012+.058*fr)*smoothstep(.06,.68,vein)*(hits?1.:.38);
       col+=base*emi*(.3+fr);
     } else if(uMode==2){                        // 拍：輪郭が鳴る
       float el=uKind==0?1.-smoothstep(.05,.11+fw*1.5,ed):smoothstep(.12,.75,fr);
@@ -194,17 +243,40 @@ void main(){
       col=vec3(.012,.005,.03)+base*.045*(N.y*.5+.5)
          +base*el*(.75+emi)*(.6+1.15*uBeat)+base*gl*.26*(.45+uBeat);
       float pl=uComet.w/(1.+dot(uComet.xyz-vU,uComet.xyz-vU)*.06);
-      col+=base*uCometC*pl*.35;
+      float track=fract(ws.z*.085+uTime*.7);
+      float beatLine=smoothstep(.78,.97,track)*(1.-smoothstep(.97,1.,track));
+      col+=base*(uCometC*pl*.35+beatLine*(.11+.32*uBeat)+fr*.13);
     } else {
       vec3 ex=vec3(0.);
-      if(pat==1){                               // ビル
+      if(pat==11 && uRock>.5){
+        // 隕石の表面は水星の地図を使い、物体の回転に追従させる。
+        vec3 local=normalize(vL/vS);
+        vec2 uv=vec2(atan(local.x,local.z)/6.283185+.5+seed,.5-asin(clamp(local.y,-1.,1.))/3.14159);
+        float craters=texture(tRock,uv).r;
+        float grit=vn(local.xy*24.+local.z*15.);
+        base*=.29+craters*1.26+grit*.34;
+        ex+=vec3(.04,.11,.3)*craters*craters*(.25+nv);
+        if(emi>.2){
+          float lava=fbm(local.xz*3.8+local.y*4.4+seed*15.);
+          float seam=abs(lava+.035*grit-.51);
+          float crack=1.-smoothstep(.01,.055,seam);
+          base*=.25+.42*grit;
+          ex+=vec3(1.44,.14,.013)*(.35+.72*crack+.39*fr);
+          ex+=vec3(1.6,.81,.09)*exp(-seam*67.);
+        }
+      } else if(pat==1){                        // ビル
         if(abs(N.z)<.6){
           float ac=abs(N.x)>abs(N.y)?vL.y:vL.x; vec2 g=vec2(ws.z/4.4,ac/2.7)+seed*17.; vec2 id=floor(g), f=fract(g);
-          float win=step(.16,f.x)*step(f.x,.78)*step(.2,f.y)*step(f.y,.8), r=h21(id+floor(seed*91.));
-          float near=exp(-dist*.0045);
+          vec2 w=clamp(fwidth(g),vec2(.006),vec2(.3));
+          vec2 pane=1.-smoothstep(vec2(.28,.24)-w,vec2(.28,.24)+w,abs(f-.5));
+          float win=pane.x*pane.y, r=h21(id+floor(seed*91.));
+          float near=exp(-dist*.011);
           vec3 wc=mix(vec3(1.,.66,.32),vec3(.36,.76,1.15),step(.86,r));
-          ex=wc*mix(.12,win*step(.56,r)*(.45+1.1*h21(id+7.)),near)*uNight*1.25;
-          base*=mix(1.,.6,win*near);
+          ex=wc*mix(.038,win*step(.56,r)*(.19+.55*h21(id+7.)),near)*uNight;
+          ex+=vec3(.18,.26,.8)*uNight*near*smoothstep(.958,1.,f.x)*.18;
+          float ledge=smoothstep(.94,1.,fract(g.x*.25));
+          base*=mix(1.,.29,win*near)*(.8+.2*step(.12,f.y));
+          ex+=vec3(.052,.13,.24)*(1.-uNight)*win*near+vec3(.16,.33,.62)*near*ledge*(.24+uNight*.42);
         } else ex=uEdge*.12*uNight;
       } else if(pat==9){                        // 浮島：上の面だけ色が変わる
         float up=dot(N,uUp); float k=vn(ws.xy*.7+ws.z*.3);
@@ -212,7 +284,22 @@ void main(){
       } else if(pat==3){                        // 注意の縞
         float st=step(.5,fract((vL.x+vL.y+vL.z)*.22)); base=mix(base,vec3(.03,.03,.05),st);
       } else {
-        float h=dot(ws,uUp); base*=.70+.60*vn(vec2(h*1.05+vn(ws.xz*.21)*2.2,seed*30.));
+        float h=dot(ws,uUp), warp=vn(ws.xz*.12+seed*30.);
+        float beds=vn(vec2(h*.67+warp*2.6,seed*30.));
+        base*=.66+.63*beds;
+        if(uUp.y>.5&&uFog.r>uFog.b){
+          // 朝の峡谷。層理の縁、低い霞、水面からの青い照り返し。
+          float vein=1.-smoothstep(.016,.061,abs(beds-.51));
+          float wet=exp(-abs(h)*.24);
+          float chip=vn(ws.xz*1.85+vec2(h*1.75,h*.39));
+          float cracks=vn(vec2(ws.x+ws.z,h*.087)+warp*3.);
+          base*=.66+.34*chip+.25*smoothstep(.2,.51,cracks);
+          ex+=vec3(.046,.021,.009)*smoothstep(.76,.91,chip)*smoothstep(.3,.78,beds);
+          ex+=vec3(.015,.067,.12)*wet*pow(.5+.5*sin(h*3.3+chip+uTime*2.+warp*27.),5.);
+          base=mix(base*vec3(.82,1.1,1.55),base*vec3(1.32,.87,.74),smoothstep(2.,38.,h+warp*9.));
+          ex+=vec3(.018,.088,.14)*wet*(.4+warp)+vec3(.048,.021,.019)*vein;
+          ex+=vec3(.034,.021,.081)*(1.-smoothstep(8.,29.,h));
+        }
       }
       float ndl=max(dot(N,uSun),0.), wrap=max(dot(N,uSun)*.5+.5,0.);
       vec3 amb=mix(uGndC,uSkyC,hemi)*(.75+.25*wrap);
@@ -240,7 +327,127 @@ void main(){
     col=mix(col,uNext.y>.5?vec3(.85,0.,.05)*(.55+.6*nv):vec3(1.3,.26,.01),own*(uNext.y>.5?.98:.72+.12*pow(1.-nv,1.4))*(1.-k*max(am,rd)));
     col=mix(col,vec3(3.2,.25,.2),uMark.w*(1.-smoothstep(.8,3.2,distance(vU,uMark.xyz))));   // ぶつかった所
   }
-  o=vec4(min(col,vec3(24.)),uMirror>.5?.56*(1.-.5*f):1.);
+  float alpha=1.;
+  if(uMirror>.5){
+    float ripple=sin(vU.y*4.+vn(vU.xz*.24+uTime*.6)*5.);
+    alpha=(.39+.065*ripple)*(1.-.5*f);
+  }
+  o=vec4(min(col,vec3(24.)),alpha);
+}`];
+
+  // 星とステージの選択では見出しの背後を暗く保つ。
+  SH.showcase = [FSQ, HEAD + NOISE + `
+in vec2 vUv; out vec4 o;
+uniform vec4 uHero; uniform float uTime,uArrival; uniform int uScene; uniform vec3 uAccent;
+uniform sampler2D tSky;
+vec3 heavens(vec2 q,float t){
+  vec2 uv=vec2(.39+.25*q.x+.105*q.y-.00044*t,.52-.24*q.y+.12*q.x);
+  vec3 sky=texture(tSky,uv).rgb;
+  vec3 c=vec3(.0016,.0034,.007)+sky*sky*vec3(.54,.68,.92);
+  vec2 grid=q*33., id=floor(grid);
+  vec2 st=fract(grid)-.2-.6*vec2(h21(id+6.),h21(id+2.));
+  float h=h21(id), a=smoothstep(.68,1.,h)*(.72+.28*sin(.97*t+h*104.));
+  c+=a*mix(vec3(.42,.58,.82),vec3(1.,.84,.64),h21(id+4.))*(exp(-dot(st,st)*1450.)+.021*exp(-dot(st,st)*46.));
+  return c;
+}
+void main(){
+  vec2 p=(vUv*2.-1.-uHero.xy)/uHero.zw;
+  float t=uTime,r=length(p),asp=uHero.w/uHero.z;
+  vec2 q=(vUv-.5)*vec2(asp,1.);
+  if(uScene==2 || uScene==4){
+    vec3 c=heavens(q*1.08,t);
+    float k=asp<=1.?vUv.y:1.-vUv.x;
+    c*=.26+.74*smoothstep(.27,.63,k);
+    c+=vec3(.006,.016,.025)*exp(-sq(length(q-vec2(-.15*asp,.1))*2.1));
+    if(uScene==2){
+      c+=mix(vec3(.22,.29,.38),uAccent,.33)*(.055+.065*(1.-uArrival))*exp(-.67*r*r);
+    }
+    o=vec4(c,1.);
+  }else{
+    float a=.35*smoothstep(.92,3.,r);
+    o=vec4(vec3(.009,.008,.045)*a+exp(-r*r*1.8)*(.54*uAccent+.08),a);
+  }
+}`];
+
+  // 1本の頂点バッファから通常形と6個までの形状キーを合成する。
+  const keys = Array.from({ length: 6 }, (_, i) => i);
+  SH.star = [HEAD + `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aColor;
+${keys.map(i => `layout(location=${3+i*2}) in vec3 dp${i}; layout(location=${4+i*2}) in vec3 dn${i};`).join('\n')}
+uniform float uWeights[6], uMirror, uRound;
+uniform mat4 uVP; uniform vec3 uScale,uPos,uAngles,uMove,uFlex; uniform vec4 uRot,uHero;
+out vec3 vColor,vN,vView;
+vec3 turn(vec3 v,vec4 q){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
+mat3 basis(vec3 a){
+  vec3 c=cos(a),s=sin(a);
+  return mat3(c.z*c.y,s.z*c.y,-s.y,
+              c.z*s.y*s.x-s.z*c.x,s.z*s.y*s.x+c.z*c.x,c.y*s.x,
+              c.z*s.y*c.x+s.z*s.x,s.z*s.y*c.x-c.z*s.x,c.y*c.x);
+}
+uniform vec3 uEye;
+void main(){
+  vec3 p=aP,n=aN;
+  ${keys.map(i => `p+=dp${i}*uWeights[${i}]; n+=dn${i}*uWeights[${i}]*(127./63.);`).join('\n')}
+  vec4 q=normalize(uRot);
+  mat3 R=basis(uAngles);
+  vec3 scale=mix(uScale,vec3(pow(uScale.x*uScale.y*uScale.z,1./3.)),uRound);
+  vec3 local=turn(p*(32767./16383.),q)+uMove, normal=turn(n,q)/scale;
+  // 先端が風を受けて後ろへ流れる。曲面の傾きに合わせて法線も動かす。
+  vec3 body=local*scale;
+  float bend=uFlex.y+local.x*uFlex.z;
+  body.y+=bend*local.x*local.x;
+  body.z-=uFlex.x*dot(local.xy,local.xy);
+  normal.x-=(2.*bend+local.x*uFlex.z)*local.x*normal.y/scale.x;
+  normal.xy+=2.*uFlex.x*local.xy*normal.z/scale.xy;
+  vec3 w=R*body+uPos;
+  vN=R*normal; vColor=aColor;
+  vView=uEye-w;
+  if(uHero.z>0.){
+    gl_Position=vec4(uHero.xy+w.xy*uHero.zw,-w.z*.2,1.);
+    vView=vec3(0.,0.,1.);
+  }else{
+    if(uMirror>.5) w.y=-w.y;
+    gl_Position=uVP*vec4(w,1.);
+  }
+}`, HEAD + `
+in vec3 vColor,vN,vView; out vec4 o;
+uniform vec4 uBase,uMat,uTint; uniform vec3 uEmit,uRim,uSkyC,uSun;
+uniform float uMirror,uFlash,uPower,uLocked,uStudio;
+void main(){
+  vec3 N=normalize(vN), V=normalize(vView);
+  float facing=clamp(dot(N,V),0.,1.), edge=pow(1.-facing,3.);
+  vec3 c=uBase.rgb*vColor;
+  if(uStudio>.5){
+    // 選択画面は上方からの主光と青い反射光で立体を見せる。
+    vec3 L=normalize(vec3(-.72,.77,.42));
+    float f=dot(N,L),key=smoothstep(-.29,1.,f);
+    vec3 base=mix(c,uTint.rgb*dot(c,vec3(.34,.55,.11))*1.4,uTint.a);
+    vec3 light=vec3(.125,.15,.19)+key*vec3(.81,.76,.66);
+    c=base*light;
+    if(uMat.x>=0.){
+      float gloss=pow(max(dot(N,normalize(L+V)),0.),mix(95.,16.,uMat.x));
+      c+=vec3(1.,.91,.77)*gloss*(.10+.12*uMat.y+.09*uMat.z);
+      c+=vec3(.13,.24,.37)*pow(max(dot(N,normalize(vec3(.78,-.5,-.34))),0.),3.);
+      c+=vec3(.41,.56,.69)*edge*(.35+.65*key);
+      c+=uEmit*.21;
+    }else c=base*(.35+light*.47);
+    c=mix(c,vec3(dot(c,vec3(.22,.67,.11))),.13);
+  }else if(uMat.x>=0.){
+    // 柔らかな主光と色のついた反射光。暗い面でも顔・背中の印はつぶさない。
+    vec3 L=normalize(vec3(-.52,.84,.68)+V*.33+uSun*.18);
+    float key=smoothstep(-.48,.95,dot(N,L)), metal=uMat.y;
+    vec3 hemi=mix(vec3(.59,.36,.47),vec3(1.,.96,.91),N.y*.5+.5);
+    vec3 albedo=mix(c,uTint.rgb*dot(c,vec3(.34,.55,.11))*1.4,uTint.a);
+    c=albedo*(hemi*(.47+.27*key)+.48*key+uSkyC*.13)*(1.-.32*metal);
+    float hl=max(dot(N,normalize(L+V)),0.);
+    float gloss=pow(hl,mix(160.,12.,uMat.x))*(.12+.28*uMat.z+.35*metal)+pow(hl,200.)*uMat.w;
+    c+=mix(vec3(1.,.94,.82),albedo,metal)*gloss;
+    c+=edge*(.16+min(uRim,vec3(1.))*.38+uPower*.28)*(.4+.6*key);
+    c+=uEmit*.75+albedo*uPower*.35;
+  }
+  c=mix(c,vec3(1.8,.76,.52),uFlash*.58);
+  c=mix(c,vec3(.018,.024,.031)+vec3(.12,.14,.16)*dot(c,vec3(.25,.6,.15)),uLocked);
+  o=vec4(c,uBase.a*(uMirror>.5?.42:1.));
 }`];
 
   // ───────── 水面：太陽の道と、かすめたしぶき ─────────
@@ -261,8 +468,11 @@ void main(){
   vec3 R=reflect(-V,N); R.y=abs(R.y)+.01; R=normalize(R);
   float F=.04+.96*pow(1.-clamp(dot(N,V),0.,1.),4.);
   vec3 sk=min(skyDawn(R),vec3(5.));
-  vec3 c=mix(vec3(.018,.085,.12),sk,clamp(F*1.05+.08,0.,1.));
-  float sp=pow(max(dot(R,uSun),0.),260.); c+=vec3(2.4,1.4,.6)*sp;
+  vec3 deep=mix(vec3(.008,.049,.126),vec3(.014,.151,.19),.5+.5*sin(n0*2.+g.x*4.));
+  vec3 c=mix(deep,sk,clamp(F*.91+.046,0.,1.));
+  float sp=pow(max(dot(R,uSun),0.),370.);
+  float sparkle=smoothstep(.75,.96,n0)*smoothstep(.1,.19,length(g))*(1.-smoothstep(14.,56.,dist));
+  c+=vec3(1.12,.64,.37)*sp+vec3(.42,.41,.34)*sparkle;
   vec3 L=uComet.xyz-vU; float d2=dot(L,L);
   c+=uCometC*uComet.w*(.30/(1.+d2*.10)+.55*pow(max(dot(R,normalize(L)),0.),70.));
   float f=1.-exp(-pow(dist*uFogD*.85,1.6));
@@ -292,19 +502,27 @@ void main(){
   vW=bendW(w); gl_Position=uVP*vec4(vW,1.);
 }`, HEAD + NOISE + `
 in vec3 vW,vN,vO; out vec4 o;
-uniform vec3 uEye,uFog,uFogSun,uSun,uWCol; uniform float uFogD,uTime,uWGlow,uWHeart,uWFlash,uWMouth;
+uniform sampler2D tSky; uniform vec3 uEye,uFog,uFogSun,uSun,uWCol; uniform float uFogD,uTime,uWGlow,uWHeart,uWFlash,uWMouth;
 void main(){                                     // 水面より下は、水面の奥行きが隠してくれる
   vec3 N=normalize(vN), V=normalize(uEye-vW), d=-V; float nv=clamp(abs(dot(N,V)),0.,1.), fr=pow(1.-nv,2.4), dist=length(vW-uEye);
   vec3 c=vec3(.010,.012,.042);
   float m=fbm(d.xy*3.2+vec2(uTime*.02,d.z*2.));
   c+=mix(vec3(.12,.05,.34),vec3(.02,.22,.44),m)*smoothstep(.34,.85,m)*.85;
-  c+=stars(d,48.)*vec3(1.9,2.,2.6)+stars(d.yzx,86.)*vec3(1.5,1.2,.9);
+  vec2 firmament=vec2(atan(d.x,-d.z)*.35+.53,.5-asin(clamp(d.y,-1.,1.))*.5);
+  vec3 space=texture(tSky,firmament).rgb;
+  c+=space*space*vec3(1.5,2.2,3.5)+stars(d,48.)*vec3(1.9,2.,2.6);
+  float reef=fbm(vO.xz*.18+vO.y*.1+uTime*.025);
+  c+=vec3(.023,.22,.36)*smoothstep(.35,.8,reef)*(.4+fr);
   float belly=smoothstep(.05,.6,-N.y)*smoothstep(6.,14.,vO.z)*(1.-smoothstep(44.,56.,vO.z));
-  c+=uWCol*belly*smoothstep(.55,.95,sin(vO.x*2.6))*.35;
+  float groove=sin(vO.x*2.55/(.63+.4*sin(.046*vO.z))+.08*vO.y);
+  c+=uWCol*belly*(.071+.21*smoothstep(.58,.99,groove));
+  c+=vec3(.12,.48,.71)*smoothstep(.72,.98,reef)*(.38+.62*nv);
   float dt=step(.965,h21(floor(vO.xz*.9)))*(1.-smoothstep(.1,.4,length(fract(vO.xz*.9)-.5)));
   c+=uWCol*dt*1.6*(.4+uWGlow);
   float hb=exp(-sq((vO.z*.01-uWHeart)*8.)); c+=uWCol*hb*(.35+1.4*fr)*uWGlow;
-  c+=uWCol*fr*(1.05+uWGlow*.7);
+  float stripe=sin(vO.z*.52+vO.y*.95+sin(vO.x*.48+uTime*.7));
+  c+=mix(vec3(.013,.035,.17),vec3(.05,.29,.41),m)*smoothstep(.12,.91,stripe)*nv;
+  c+=uWCol*fr*(.54+uWGlow*.43);
   // 開く口：のどの奥ほど暗く、上あごのひげ板が光る
   vec2 mq=(vO.xy-vec2(0.,-1.4))/vec2(7.4,.4+5.4*uWMouth); float mr=length(mq), mw=fwidth(mr)*1.5+.01;
   float mf=step(vO.z,22.)*step(.01,uWMouth), mi=(1.-smoothstep(1.-mw,1.,mr))*mf;
@@ -312,7 +530,7 @@ void main(){                                     // 水面より下は、水面�
   mc+=vec3(1.1,.95,.8)*smoothstep(.5,.9,sin(vO.x*4.2))*smoothstep(.3,.95,mr)*step(0.,mq.y)*.7;
   c=mix(c,mc,mi); c+=uWCol*exp(-abs(mr-1.)*9.)*mf*uWMouth*.9;
   c=mix(c,vec3(3.),uWFlash*(.3+.7*fr));
-  float f=1.-exp(-pow(dist*uFogD*.8,1.6));
+  float f=1.-exp(-pow(dist*uFogD*.54,1.6));
   c=mix(c,mix(uFog,uFogSun,pow(max(dot(d,uSun),0.),6.)),f*.92);
   o=vec4(c,1.);
 }`];
@@ -391,57 +609,74 @@ in vec2 vQ; out vec4 o; uniform vec4 uV; uniform vec3 uC;
 void main(){
   // 自機の下の弧。輪で囲むと、当たり判定に見えてしまう
   float r=length(vQ), a=(atan(vQ.x,-vQ.y)+1.05)/2.1; if(a<0.||a>1.) discard;
-  float w=max(fwidth(r)*1.3,1e-4); float band=smoothstep(.76-w,.76,r)*(1.-smoothstep(.88,.88+w,r));
+  float w=max(fwidth(r)*1.3,1e-4); float band=smoothstep(.78-w,.78,r)*(1.-smoothstep(.86,.86+w,r));
+  float border=smoothstep(.74-w,.74,r)*(1.-smoothstep(.9,.9+w,r));
   float on=step(a,uV.x), tick=1.-smoothstep(.012,.022,abs(a-uV.y));
-  vec3 c=mix(uC,vec3(1.8),smoothstep(.96,1.,uV.x)*(.5+.5*sin(uV.w*22.)));
-  float bg=band*.34, fg=band*on;
-  float hr=(r-.82)*9., halo=exp(-hr*hr)*on*.35*uV.x;
-  vec3 rgb=c*(fg*1.5+halo)+vec3(1.)*band*tick*.9;
-  float al=max(bg,max(fg*.8,band*tick*.8));
+  vec3 c=mix(uC,vec3(1.8,1.24,.32),smoothstep(.96,1.,uV.x)*(.5+.5*sin(uV.w*10.)));
+  float fg=band*on;
+  float hr=(r-.82)*9., halo=exp(-hr*hr)*on*.13*uV.x;
+  vec3 rgb=vec3(.018,.021,.052)*border+c*(fg+halo)+vec3(1.)*band*tick*.7;
+  float al=max(border*.82,fg);
   o=vec4(rgb,al)*uV.z;
 }`];
 
   // ───────── 惑星：集めた分だけ、かけらが埋まっていく。1枚の板の上で、球・輪・月を計算で描く ─────────
-  // uK: 大地, 輪, 月, 核（0〜1）　uM: 時刻, 拍, 濃さ, 新しいかけらの光　uLin: 空に置くときは 1（あとで仕上げを通る）
+  // uK: 大地, 輪, 月, 核（0〜1）　uM: 時刻, 拍, 濃さ, 新しいかけらの光
   SH.planet = [HEAD + `
 layout(location=0) in vec2 aP; uniform vec4 uB; out vec2 vQ;
 void main(){ vQ=aP*1.95; gl_Position=vec4(uB.xy+aP*uB.zw,0.,1.); }`, HEAD + NOISE + `
-in vec2 vQ; out vec4 o; uniform int uT; uniform vec4 uK,uM; uniform float uLin; uniform vec3 uC;
+in vec2 vQ; out vec4 o; uniform int uT; uniform vec4 uK,uM; uniform vec3 uC;
 vec4 over(vec4 a,vec4 b){ return b+a*(1.-b.a); }
+uniform sampler2D tMap,tCloud; uniform float uMapOn,uCloudOn,uChart;
 vec3 skin(vec3 p,float lat,float t){
-  float n=fbm(p.xy*2.3+p.z*1.7+3.), m=fbm(p.yz*4.6+p.x*2.1+n*1.6);
-  if(uT==0){ vec3 c=mix(vec3(.10,.24,.44),vec3(.20,.44,.58),n); c=mix(c,mix(vec3(.98,.52,.32),vec3(.72,.30,.36),m),smoothstep(.47,.52,n)); return mix(c,vec3(1.,.86,.76),smoothstep(.58,.74,m)*.75); }
-  if(uT==1){ float w=fbm(vec2(lat*5.+n*1.3,p.x*1.4+p.z*.9)); vec3 c=mix(vec3(.12,.40,.78),vec3(.42,.74,.95),w); return mix(c,vec3(.94,.98,1.),smoothstep(.5,.72,m*.6+w*.45)); }
-  if(uT==2){ float f=fract(n*9.), l=1.-smoothstep(.0,.11,min(f,1.-f)); return vec3(.035,.06,.12)+vec3(.05,.09,.15)*m+vec3(.36,.88,1.)*l*(.55+.45*sin(t*1.5+n*18.)); }
-  if(uT==3){ float b=sin(lat*17.+sin(atan(p.x,p.z)*3.)*.9), e=1.-smoothstep(.0,.35,abs(b)); return mix(vec3(.20,.06,.42),vec3(.62,.10,.52),step(0.,b))+vec3(1.,.45,.86)*e*(.55+.6*uM.y); }
-  float w=fbm(vec2(lat*6.+n*2.2,p.x*1.1-p.z*.8)); vec3 c=mix(vec3(.10,.11,.34),vec3(.34,.30,.66),w); c=mix(c,vec3(1.,.78,.36),smoothstep(.52,.70,m*.55+w*.5));
-  float e=length((p-normalize(vec3(.75,.12,.65)))*vec3(1.,1.7,1.)); return mix(mix(c,vec3(1.,.86,.5),1.-smoothstep(.20,.26,e)),vec3(.05,.04,.16),1.-smoothstep(.09,.13,e));   // くじらの目
+  vec2 uv=vec2(atan(p.x,p.z)/6.283185+.5,.5-lat/3.14159);
+  vec3 surface=texture(tMap,uv).rgb;
+  if(uT==1 && uCloudOn>.5){
+    float cloud=texture(tCloud,uv+vec2(.018*t,0.)).r;
+    surface=mix(surface,vec3(.97,1.,1.),cloud*.88);
+  }
+  return mix(uC*.8,surface*1.26,uMapOn);
 }
 void main(){
   vec2 q=vQ; float r=length(q), t=uM.x, w=fwidth(r)*1.2+1e-4; vec3 L=normalize(vec3(-.55,.6,.62)); vec4 c=vec4(0.);
-  float ca=cos(.36), sa=sin(.36); vec2 e=vec2(q.x*ca+q.y*sa,(-q.x*sa+q.y*ca)/.27); float er=length(e), ew=fwidth(er)*1.2+1e-4;
+  float tilt=.38-.14*float(uT);
+  float ca=cos(tilt), sa=sin(tilt); vec2 e=vec2(q.x*ca+q.y*sa,(-q.x*sa+q.y*ca)/.27); float er=length(e), ew=fwidth(er)*1.2+1e-4;
   // 輪：くだいた宝石の割合だけ、ぐるっとつながる。足りない所は、うすい線で見せておく
   float band=smoothstep(1.34-ew,1.34,er)*(1.-smoothstep(1.76,1.76+ew,er)), aa=fract(atan(e.x,-e.y)/6.28318+.5), on=step(aa,uK.y)*step(.0001,uK.y);
   float gap=smoothstep(.0,.03,abs(er-1.56)), ln=1.-smoothstep(.0,ew*1.6,abs(er-1.55));
   vec3 rc=mix(vec3(.30,1.,.72),vec3(.85,1.,.94),.5+.5*sin(er*46.))*(.55+.45*smoothstep(-1.6,1.6,-q.x+q.y));
   vec4 ring=vec4(rc,1.)*band*gap*on*.92+vec4(vec3(.6),.6)*ln*(1.-on)*.32; bool front=e.y<0.;
-  // 月：そろうまでは、通り道だけを点線で見せる
+  if(uChart>.5){
+    // 獲得済みの輪だけを浮かべ、地形を隠すガイドはリザルトだけに出す。
+    float dens=(.38+.22*vn(vec2(er*218.,float(uT)))+.12*sin(er*69.))*gap*band*on;
+    ring=vec4(vec3(.83,.77,.69)*(.66-.25*q.x),1.)*dens;
+    L=normalize(vec3(-.81,.57,.22));
+  }
+  // 月
   float ma=t*.55+2.2; vec2 mp=vec2(cos(ma)*1.62,sin(ma)*.5); mp=vec2(mp.x*ca+mp.y*sa,mp.x*sa*.4+mp.y*ca)*1.; float md=length(q-mp); bool mf=sin(ma)<0.; vec4 moon=vec4(0.);
   if(uK.z>.5){ vec2 mq=(q-mp)/.21; float z=sqrt(max(1.-dot(mq,mq),0.)); float l=.2+.9*max(dot(vec3(mq,z),L),0.); moon=vec4(vec3(1.,.93,.78)*l*(.8+.3*vn(mq*3.+5.)),1.)*(1.-smoothstep(.21-w,.21,md)); }
   if(!front) c=over(c,ring); if(!mf) c=over(c,moon);
-  float halo=exp(-max(r-1.,0.)*7.)*step(1.,r)*.30*uK.x*uK.w; c+=vec4(uC*halo,halo*.4)*(1.-c.a);
+  float halo=exp(-max(r-1.,0.)*7.)*step(1.,r)*.30*uK.x*uK.w*(1.-uChart); c+=vec4(uC*halo,halo*.4)*(1.-c.a);
+  float speed=mix(.22,.038,uChart);
   if(r<1.+w){
-    vec3 n=vec3(q,sqrt(max(1.-r*r,0.))); float cx=cos(.32), sx=sin(.32), cy=cos(t*.22), sy=sin(t*.22);
+    vec3 n=vec3(q,sqrt(max(1.-r*r,0.))); float cx=cos(.32), sx=sin(.32), cy=cos(t*speed), sy=sin(t*speed);
     vec3 p=vec3(n.x,n.y*cx-n.z*sx,n.y*sx+n.z*cx); p=vec3(p.x*cy-p.z*sy,p.y,p.x*sy+p.z*cy);
     float lat=asin(clamp(p.y,-1.,1.)); vec2 g=vec2(atan(p.x,p.z)/6.28318*18.+9.,lat/3.14159*10.+5.), id=floor(g), f=abs(fract(g)-.5);
     float h=h21(id+float(uT)*7.3+.5)*.995, have=step(h,uK.x)*step(.0001,uK.x), lit=.13+.95*max(dot(n,L),0.), fr=pow(1.-n.z,3.);
     vec2 gw=vec2(.022/max(cos(lat),.12)*.9,.014)*2.+.012; float line=max(smoothstep(.5-gw.x,.5,f.x),smoothstep(.5-gw.y,.5,f.y));
     vec3 s=skin(p,lat,t)*lit+uC*fr*.55; s=mix(s,s*.72,line*step(uK.x,.999)*.6); s+=vec3(1.,.9,.6)*uM.w*exp(-max(uK.x-h,0.)*26.);
-    float core=uK.w*exp(-r*r*5.); vec4 gh=vec4(uC*(line*.42+.05+fr*.25)+mix(uC,vec3(1.),.45)*core*.85,.34+core*.4);
-    c=over(c,mix(gh,vec4(s,1.),have)*(1.-smoothstep(1.-w,1.+w*.2,r)));
+    float core=uK.w*exp(-r*r*11.); vec4 gh=vec4(uC*(line*.13+.02+fr*.19)+mix(uC,vec3(1.),.45)*core*.16+s*(.64+.11*uK.w),.98);
+    vec4 surface=mix(gh,vec4(s,1.),have);
+    if(uChart>.5){
+      float light=dot(n,L), day=smoothstep(-.14,.88,light);
+      vec3 air=mix(vec3(.56,.76,1.),vec3(1.,.56,.33),float(uT==0 || uT==3));
+      vec3 rock=skin(p,lat,t*.21)*(.07+day*(.86+.12*uK.x));
+      rock+=air*fr*max(.04,light)*.59;
+      surface=vec4(rock+vec3(.006,.011,.023),1.);
+    }
+    c=over(c,surface*(1.-smoothstep(1.-w,1.+w*.2,r)));
   }
   if(front) c=over(c,ring); if(mf) c=over(c,moon);
-  if(uLin>.5) c.rgb=pow(max(c.rgb,0.),vec3(2.2))*1.2;
   o=c*uM.z;
 }`];
 

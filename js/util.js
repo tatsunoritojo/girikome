@@ -178,13 +178,17 @@ window.GK = window.GK || {};
       }
     });
     addEventListener('pointerdown', e => {
+      // メニューをタップして始めたときも、最初からタッチ用の説明と一時停止を出す。
+      const touch = e.pointerType === 'touch';
+      if (touch) {
+        I.touch = true; I.pointer = false;
+        if (GK.onTouch) GK.onTouch();
+      }
       if (e.target && e.target.closest && e.target.closest('[data-ui]')) return;   // ボタン類は DOM 側で処理
       I.any = true; I.click = true;
-      if (e.pointerType === 'touch') {
-        I.touch = true; I.pointer = false;
+      if (touch) {
         if (!Q.on && !steer && e.clientX < innerWidth * 0.62) steer = { id: e.pointerId, x: e.clientX, y: e.clientY };   // かたむき操作のときは、画面のどこを押しても「ギュッ」
         else { touchHold.add(e.pointerId); queue.push('act'); }
-        if (GK.onTouch) GK.onTouch();
         return;
       }
       setM(e);
@@ -288,10 +292,13 @@ window.GK = window.GK || {};
 
   I.release = () => { keys.clear(); mouseHold = false; touchHold.clear(); };
   I.rumble = (strong, weak, ms) => {
+    if (!U.save.opt.shake || GK.G?.bot) return;
+    const strength = U.save.opt.shake === 1 ? .5 : 1;
     try {
+      if (I.touch && navigator.vibrate) { navigator.vibrate(Math.round(ms * .32 * strength)); return; }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       for (const p of pads) if (p && p.vibrationActuator && p.vibrationActuator.playEffect) {
-        p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => { });
+        p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong * strength, weakMagnitude: weak * strength }).catch(() => { });
         break;
       }
     } catch (e) { /* 振動が無い環境 */ }
