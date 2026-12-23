@@ -69,10 +69,10 @@
     else if (p.burst > 0) { const q = sat(p.burst / p.burstMax * 1.6); sx = sy = lerp(1, 0.78, q); sz = lerp(1, 2.1, q); }                                                    // パッとのびる
     else if (p.wob > 0) { const q = Math.sin(p.wob * 26) * p.wob * 0.5; sx = 1 + q; sy = 1 - q; }
     const vib = G.stop > 0 ? Math.sin(G.t * 170) * (p.hurtT > 0 ? 0.3 : 0.08) * Math.min(1, G.stop * 9) : 0;   // 受けた側は大きく、当てた側は小さく。大から小へ収束。判定は動かさない（#047）
-    const S = 2.1, x = p.x + vib, y = p.y, rx = clamp(p.vy * 0.022, -0.7, 0.7), ry = clamp(-p.vx * 0.02, -0.7, 0.7), rz = clamp(-p.vx * 0.03, -0.8, 0.8) + p.spin + (p.hurtT > 0 ? 0.5 : 0);
+    const S = P.player.size, x = p.x + vib, y = p.y, rx = clamp(p.vy * 0.022, -0.7, 0.7), ry = clamp(-p.vx * 0.02, -0.7, 0.7), rz = clamp(-p.vx * 0.03, -0.8, 0.8) + p.spin + (p.hurtT > 0 ? 0.5 : 0);
     const fl = p.hurtT > 0 ? 0.7 : p.inv > 0 && p.burst <= 0 ? (Math.sin(G.t * 34) > 0 ? 0.42 : 0) : 0;
     X.add(K.STAR, x, y, p.s, S * sx, S * sy, S * sz * 1.25, rx, ry, rz, BODY, 0.05 + 0.5 * p.charge + (p.burst > 0 ? 0.7 : 0), 6, 0, fl, 0);
-    X.add(K.STAR, x, y, p.s, S * sx * 1.17, S * sy * 1.17, S * sz * 1.35, rx, ry, rz, RIM, 0, 10, 0, 0, 0);   // 明るい空や水面でも溶けないように、暗いふちをつける（#035 #130）
+    X.add(K.STAR, x, y, p.s, S * sx * 1.12, S * sy * 1.12, S * sz * 1.3, rx, ry, rz, RIM, 0, 10, 0, 0, 0);   // 明るい空や水面でも溶けないように、暗いふちをつける（#035 #130）
     // 顔（前向き。リザルトで見える）
     const part = (k, ox, oy, oz, a, b, c, col, pat, e) => { const q = rot([ox * S * sx, oy * S * sy, oz * S * sz * 1.25], rx, ry, rz); X.add(k, x + q[0], y + q[1], p.s - q[2], a, b, c, rx, ry, rz, col, e || 0, pat, 0, 0, 0); };
     const happy = G.mode === 'clear' || G.mode === 'ending', shut = p.hold || p.hurtT > 0, bl = !shut && (G.t % 3.1) < 0.1, h = shut || bl ? 0.07 : happy ? 0.17 : 0.4;
@@ -82,6 +82,21 @@
       part(K.BALL, d * 0.215, -0.035, -0.185, 0.2, 0.12, 0.08, CHEEK, 8);
     }
     part(K.BALL, 0, -0.055, -0.225, happy ? 0.22 : 0.11, happy ? 0.2 : p.burst > 0 ? 0.22 : 0.07, 0.1, BLACK, 7);
+  }
+  // 当たり判定の輪。自機に本当の大きさで重ね、次の障害物の位置にも「ここを通る」印を置く。色は、このまま進んだときの結果（#030）
+  const SAFE = [1, 1, 1], NEAR = [1.6, 0.48, 0.02], HIT = [1.7, 0.04, 0.08];
+  function aimRings() {
+    const p = G.p, R = P.player.hitR / 0.72, out = []; G.next = null; if (!G.showComet || G.mode !== 'play' || G.finale) return out;
+    const far = Math.max(P.warn.min, p.v * P.warn.sec), [lo, hi] = W.range(p.s, p.s + far); let c = SAFE;
+    for (let k = lo; k < hi; k++) {
+      const o = W.objs[k]; if (o.dead || o.done || o.big || o.lunge || (o.t !== 'solid' && o.t !== 'break')) continue;
+      const sl = o.soft ? P.beat.slack : 0, d = W.pass(o, p.x, p.y) - P.player.hitR + sl, m = o.s - p.s; if (d > P.warn.show) continue;
+      const st = d < 0 ? 2 : d < P.graze.dist[2] * G.mods.graze + sl ? 1 : 0; c = [SAFE, NEAR, HIT][st]; G.next = { o, d, st };
+      if (m > 4) out.push({ x: p.x, y: p.y, z: 0.5 - m, r: R * Math.max(1, m / 24), c, a: sat((m - 4) / 6) * 0.9 });   // 遠くても見える大きさに
+      break;
+    }
+    out.push({ x: p.x, y: p.y, z: 0.5, r: R, c, a: p.burst > 0 ? 0.35 : 0.95 });
+    return out;
   }
   function glow() {
     const p = G.p; if (!G.showComet) return; const c = F.tailCol, k = 0.34 + 0.55 * p.charge + (p.burst > 0 ? 0.6 : 0) + 0.12 * G.pulse;
@@ -143,7 +158,7 @@
       const z = ((k * 47.3 - p.s) % 430 + 430) % 430 - 20, a = k * 2.4, d = 5 + (k * 7.7 % 24);
       X.add(K.STAR, Math.cos(a) * d * 1.3, 3 + Math.sin(a + G.t * 0.2) * d * 0.7, p.s + z, 1.3, 1.3, 1.3, 0, G.t * 2 + k, 0, W.C.star, 0.5, 4, k * 0.1, 0, 0);
     }
-    comet(); bigEye(dt);
+    comet(); const aims = aimRings(), nx = G.next; bigEye(dt);
     const wh = whales(G.stop > 0 ? 0 : dt);
     G.lineCol = LINE[end ? 0 : i];
     if (G.stop <= 0 && dt > 0) F.lines(G, (0.1 + 1.0 * sat((p.v - 48) / 70)) * (G.mode === 'title' ? 0.4 : 1));
@@ -160,10 +175,13 @@
       water: st.water && !end ? 1 : 0, up: i === 1 && !end ? [0, 0, 1] : [0, 1, 0], mix, dawn, beat: G.pulse, run: p.s + G.off,
       city: lerp(8.5, 1.5, Math.pow(sat((p.s - 1500) / 2800), 0.7)), hue: q ? [0.35, 0.3, 1.2] : [1.2, 0.22, 0.75],
       comet: [p.x, p.y, 0], cometI: lit, cometC: [tc[0] * 1.35, tc[1] * 1.5, tc[2] * 1.6], aura: inside ? 21 : st.aura || 17,
+      hit: [P.player.hitR, P.graze.dist[2] * G.mods.graze, p.burst > 0 || p.inv > 0 ? 0 : 1, G.mode === 'play' && G.showComet ? Math.max(P.warn.min, p.v * P.warn.sec) : 0.01], slack: P.beat.slack,
+      mark: G.mark ? [G.mark.x, G.mark.y, p.s - G.mark.s, sat((G.mark.t - G.t) * 2.5)] : [0, 0, 0, 0], aims,
+      next: nx && nx.st && p.burst <= 0 ? [nx.o.id === undefined ? nx.o.k : nx.o.id, nx.st - 1, 0, 1] : [0, 0, 0, 0],
       pulses: G.waves, whales: wh, sheets: W.sheets.filter(c => c.s > p.s + 1 && c.s < p.s + 600),
       cloudC: U.mixCol([1.15, 1.15, 1.13], [0.34, 0.25, 0.55], mix), cloudS: U.mixCol([0.46, 0.64, 0.92], [0.07, 0.05, 0.18], mix),
       glyph: g ? { vao: g.d.vao, n: g.d.n, x: g.x, y: g.y, s: g.s, size: g.size, t: g.t, a: g.a, col: g.col } : null,
-      gauge: { x: p.x, y: p.y, r: 2.15 - (p.hold ? 0.25 : 0), v: p.charge, tick: P.hold.minRelease, a: (G.mode === 'play' || G.finale) && G.showComet ? (p.hold ? 1 : p.burst > 0 ? 0 : p.charge > 0.02 ? 0.55 : 0) : 0, col: full ? [1.6, 1.25, 0.4] : U.col(st.color, 1.3) },
+      gauge: { x: p.x, y: p.y, r: 2.3 - (p.hold ? 0.25 : 0), v: p.charge, tick: P.hold.minRelease, a: (G.mode === 'play' || G.finale) && G.showComet ? (p.hold ? 1 : p.burst > 0 ? 0 : p.charge > 0.02 ? 0.55 : 0) : 0, col: full ? [1.6, 1.25, 0.4] : U.col(st.color, 1.3) },
       post: {
         ex: (end ? 1 : st.exposure) * (1 - 0.22 * G.cam.sq), bloom: mode === 0 ? (sky === 1 ? 0.13 : 0.15) : 0.25, ray: end || sky === 0 ? 0.1 : sky === 3 ? 0.05 + 0.06 * G.pulse : 0,
         blur: G.cam.blur + 0.05 * vf, ca: G.cam.blur * 0.16 + (p.hurtT > 0 ? 0.06 : 0) + 0.006, vig: 0.42 + 0.5 * G.cam.sq + (p.hp === 1 && G.mode === 'play' ? 0.12 + 0.1 * G.pulse : 0),

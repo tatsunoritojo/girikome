@@ -3,12 +3,13 @@
 (function () {
   const U = GK.U, SH = GK.SH;
   const X = GK.X = {
-    K: { BOX: 0, SPIRE: 1, ROCK: 2, CRYSTAL: 3, BALL: 4, RING: 5, STAR: 6, SHARD: 7, RIB: 8, HEX: 9 },
+    K: { BOX: 0, SPIRE: 1, ROCK: 2, CRYSTAL: 3, BALL: 4, RING: 5, STAR: 6, SHARD: 7, RIB: 8, HEX: 9, POST: 10, BOULDER: 11 },   // POST・BOULDER は当たる物用。凸凹を小さくして、判定と形をそろえてある
+    NK: 12,
     q: 1, view: 600, back: 40, W: 0, H: 0,
     missing: [], frames: 0        // 表示できなかった絵の記録（F2 のパネルに出す）
   };
   const MUST = ['sky', 'solid', 'down', 'up', 'post'];   // これが無いと遊べない。ほかは失敗しても飛ばして続ける
-  const NK = 10, ST = U.STRIDE, BYTES = ST * 4;
+  const NK = X.NK, ST = U.STRIDE, BYTES = ST * 4;
   let gl, cv, hdr = false, cur = null, VP = new Float32Array(16), lastE = null;
   const progs = {}, meshes = [], dyn = [], stat = [];
   let vaoEmpty, vaoQuad, vaoWater, waterN = 0, vaoPart, bufPart, vaoRib, bufRib, whale = null;
@@ -102,9 +103,9 @@
     for (const f of icoTris(3)) for (const p of f) o.push(p[0] * 0.5, p[1] * 0.5, p[2] * 0.5, p[0], p[1], p[2]);
     return o;
   }
-  function mRock() {
+  function mRock(j) {
     const o = [], jit = p => {
-      const h = Math.sin(p[0] * 12.9 + p[1] * 78.2 + p[2] * 37.7) * 43758.5, k = 0.5 * (0.74 + 0.26 * (h - Math.floor(h)));
+      const h = Math.sin(p[0] * 12.9 + p[1] * 78.2 + p[2] * 37.7) * 43758.5, k = 0.5 * (1 - j + j * (h - Math.floor(h)));
       return [p[0] * k, p[1] * k, p[2] * k];
     };
     for (const f of icoTris(1)) tri(o, jit(f[0]), jit(f[1]), jit(f[2]));
@@ -231,7 +232,7 @@
       try { progs[n] = build(n); }
       catch (e) { if (MUST.includes(n)) throw e; X.missing.push(e.message); if (window.console) console.error(e); }
     }
-    [mBox(), mPrism(7, 5, 0.3, 0.22, 7), mRock(), mCrystal(), mBall(), mTorus(0.5, 0.03, 60, 8), mStar(), mShard(), mRib(), mPrism(6, 1, 0, 0, 1)]
+    [mBox(), mPrism(7, 5, 0.3, 0.22, 7), mRock(0.26), mCrystal(), mBall(), mTorus(0.5, 0.03, 60, 8), mStar(), mShard(), mRib(), mPrism(6, 1, 0, 0, 1), mPrism(10, 6, 0.09, 0, 7), mRock(0.09)]
       .forEach((d, i) => {
         meshes[i] = upload(d, true);
         dyn[i] = { a: new Float32Array(ST * 64), n: 0, buf: gl.createBuffer() };
@@ -422,7 +423,7 @@
     gl.bindVertexArray(vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const solids = mirror => {
-      use('solid'); common(); f1('uMirror', mirror ? 1 : 0); i1('uMode', E.mode); f1('uAura', E.aura); f1('uNight', E.mix);
+      use('solid'); common(); f1('uMirror', mirror ? 1 : 0); i1('uMode', E.mode); f1('uAura', E.aura); f4('uHit', E.hit[0], E.hit[1], E.hit[2], E.hit[3]); f1('uSlack', E.slack); f4('uMark', E.mark[0], E.mark[1], E.mark[2], E.mark[3]); f4('uNext', E.next[0], E.next[1], E.next[2], E.next[3]); f1('uNight', E.mix);
       for (let i = 0; i < 6; i++) {
         const p = E.pulses[i];
         if (p) { f4('uPulse[' + i + ']', p.x, p.y, E.s0 - p.s, p.r); f3('uPulseA[' + i + ']', [p.amp, p.tail, p.hue]); }
@@ -491,6 +492,10 @@
       const g = E.gauge; gl.disable(gl.DEPTH_TEST);
       use('gauge'); common(); f4('uQ', g.x, g.y, 0, g.r); f4('uV', g.v, g.tick, g.a, E.time); f3('uC', g.col);
       gl.bindVertexArray(vaoQuad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    if (E.aims.length && progs.aim) {
+      gl.disable(gl.DEPTH_TEST); use('aim'); common(); gl.bindVertexArray(vaoQuad);
+      for (const q of E.aims) { f4('uQ', q.x, q.y, q.z, q.r); f4('uC4', q.c[0], q.c[1], q.c[2], q.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     }
 
     // ── 仕上げ ──

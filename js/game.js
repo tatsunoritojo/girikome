@@ -158,10 +158,11 @@
   }
   function hurt(o) {
     if (G.god) { p.inv = 0.5; return; }
+    nearest(o); const hx = p.x + (o.nx || 0) * P.player.hitR, hy = p.y + (o.ny || 0) * P.player.hitR; G.mark = { x: hx, y: hy, s: p.s, t: G.t + 0.7 };   // ぶつかった所を、障害物の側にも残す（#130）
     p.hp--; G.hits++; G.combo = 0; G.mult = 1 + (G.mult - 1) * (1 - (1 - P.mult.hit) * (1 - G.mods.keep)); G.justRun = 0; heat(P.heat.damage); dropHold(); p.burst = 0; p.charge *= 0.5; p.full = false;
     p.inv = P.player.invDamage; p.hurtT = 0.3; p.wob = 0.5; if (G.st.id !== 'beat') p.v *= 0.4; p.fall = Math.max(G.st.vbrake || 0, p.fall * 0.62);
     p.vx -= (o.nx || 0) * 24; p.vy -= (o.ny || 0) * 24;
-    stop(P.stop.damage); S.hurt(); F.hurt(p.x, p.y, p.s, p.v); F.shake(2); F.negative(1); F.flash(0.3, [1, 0.22, 0.18]); I.rumble(1, 1, 260);
+    stop(P.stop.damage); S.hurt(); F.hurt(hx, hy, p.s, p.v); F.shake(2); F.negative(1); F.flash(0.3, [1, 0.22, 0.18]); I.rumble(1, 1, 260);
     if (p.hp <= 0) { G.mode = 'dead'; G.deadT = P.retry.wait; G.showComet = false; S.down(); F.smash(p.x, p.y, p.s, [1, 0.75, 0.35], true, 14); }
   }
   // 大きな壁に「パッ」なしで当たったとき。ハートは減らさず、倍率と速さを失う
@@ -204,7 +205,7 @@
         if (G.stop > 0 || G.mode !== 'play') return;
         continue;
       }
-      if (dz < -((o.sh === 0 ? o.hz : o.r) + 0.5)) { o.done = true; if (o.minD < gz) { graze(o, o.minD); if (G.stop > 0) return; } }
+      if (dz < -((o.hz || o.r) + 0.5)) { o.done = true; if (o.minD < gz) { graze(o, o.minD); if (G.stop > 0) return; } }
     }
   }
   function takeStar(o) {
@@ -367,7 +368,7 @@
   function start(i) {
     const st = ST[i], fresh = G.mode === 'title', sv = U.save;
     dropHold(); UI.close(); A.resume(); G.off = 0; G.stage = i; G.st = st; W.load(i); G.walls = W.objs.filter(o => o.big || o.lunge); G.wallD = 1e9; F.clear(); F.water = !!st.water; F.fall = i === 1; A.squeeze(false); A.water(0);
-    Object.assign(G, { mode: 'play', view: 'play', stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, mult: 1, maxMul: 1, risk: 0, split: [], spK: -1, pace: null, rk: 0, over: false, score: 0, starN: 0, starRun: 0, starT: 0, noteN: 0, smashN: 0, just: 0, justRun: 0, grz: 0, hits: 0, cp: 0, jump: null, eye: null, finale: null, final: null, heart: null, res: null, white: 0, dim: 0, whaleHit: 0, skim: 0, skimT: 0, belly: 0, lastBeat: -99, showComet: true });
+    Object.assign(G, { mode: 'play', view: 'play', stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, mult: 1, maxMul: 1, risk: 0, split: [], spK: -1, pace: null, rk: 0, over: false, score: 0, starN: 0, starRun: 0, starT: 0, noteN: 0, smashN: 0, just: 0, justRun: 0, grz: 0, hits: 0, cp: 0, jump: null, eye: null, finale: null, final: null, heart: null, res: null, white: 0, dim: 0, mark: null, whaleHit: 0, skim: 0, skimT: 0, belly: 0, lastBeat: -99, showComet: true });
     G.waves.length = 0; W.cps[0].score = 0; W.cps[0].noteN = 0;
     const hp = P.player.hp + G.mods.hp + (sv.opt.assist ? 3 : 0), q = W.at(0);
     Object.assign(p, { s: 0, x: q[0], y: fresh ? p.y : q[1], tx: q[0], ty: q[1], vx: 0, vy: 0, v: st.speed, fall: st.speed, hp, hpMax: hp, inv: 0, burst: 0, charge: 0, full: false, hold: false, hurtT: 0, wob: 0, wet: 0, spinV: 18 });

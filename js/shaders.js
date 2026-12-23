@@ -123,7 +123,7 @@ void main(){
 }`, HEAD + NOISE + `
 in vec3 vW,vU,vN,vL; flat in vec3 vS; flat in vec4 vC; flat in vec4 vE;
 uniform vec3 uEye,uSun,uSunC,uSkyC,uGndC,uFog,uFogSun,uRim,uEdge,uUp,uCometC;
-uniform vec4 uComet; uniform float uFogD,uTime,uBeat,uS0,uMirror,uAura,uNight;
+uniform vec4 uComet,uHit,uMark,uNext; uniform float uFogD,uTime,uBeat,uS0,uMirror,uAura,uNight,uSlack;
 uniform int uMode,uKind;
 uniform vec4 uPulse[6]; uniform vec3 uPulseA[6];
 out vec4 o;
@@ -131,7 +131,9 @@ void main(){
   if(uMirror>.5&&vU.y>0.) discard;
   if(uMirror<.5&&vU.z>1.6&&vU.z<uEye.z){         // 自機とカメラの間に入った物は、網目にして透かす（#035）
     float k=vU.z/uEye.z;
-    if(distance(vU.xy,mix(uComet.xy,uEye.xy,k))<.5+2.*(1.-k)&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5) discard;
+    float q=distance(vU.xy,mix(uComet.xy,uEye.xy,k));
+    if(vE.w>.5&&vE.x!=5.&&q<.9+1.9*(1.-k)) discard;   // 通りすぎた障害物が自機に重なると「当たった」ように見えるので、消す
+    if(q<.5+(vE.w>.5?3.4:2.)*(1.-k)&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5) discard;
   }
   vec3 N=normalize(vN), V=normalize(uEye-vW);
   vec3 ws=vec3(vU.xy,vU.z-uS0);
@@ -139,6 +141,8 @@ void main(){
   float dist=length(vW-uEye), nv=clamp(abs(dot(N,V)),0.,1.), fr=pow(1.-nv,3.);
   float ed=9.; if(uKind==0){ vec3 e=.5*vS-abs(vL); ed=max(min(e.x,e.y),min(max(e.x,e.y),e.z)); }
   float fw=max(fwidth(ed),1e-4), cq=ws.y*.75, fq=max(fwidth(cq),1e-4);   // 微分は分岐の外で取る
+  float hd=distance(vU.xy,uComet.xy), ha=fwidth(hd)*1.2+.02;
+  bool hits=vE.w>.5&&pat!=5&&uMirror<.5;        // 当たる物
   bool self=true;
   if(pat==2){                                   // くだけるもの：面で光る宝石
     float fac=.22+.78*abs(dot(N,vec3(.38,.72,.58)));
@@ -225,7 +229,17 @@ void main(){
   col=mix(col,vec3(3.2),clamp(vE.z,0.,1.));
   float f=1.-exp(-pow(dist*uFogD,1.6)); if(self) f*=.75;
   vec3 fc=mix(uFog,uFogSun,pow(max(dot(-V,uSun),0.),6.));
+  if(hits) f*=.72;                              // 当たる物は、空気にかすませすぎない（#030）
   col=mix(col,fc,f);
+  if(hits){                                     // このまま進むと当たる所を赤、ギリギリになる所をオレンジに光らせる。判定と同じ寸法で描く
+    float ah=-vU.z, k=(1.-smoothstep(uHit.w*.6,uHit.w,ah))*smoothstep(-1.2,-.2,ah), h=max(uHit.x-(vE.w>1.5&&vE.w<2.5?uSlack:0.),.3); if(vE.w>2.5) k=0.;   // 3：動く物は、いまの位置と当たる位置がちがうので描かない
+    float am=1.-smoothstep(h+uHit.y-ha,h+uHit.y+ha,hd), rd=(1.-smoothstep(h-ha,h+ha,hd))*uHit.z;
+    float ln=1.-smoothstep(.05,.05+ha,abs(hd-h-uHit.y));
+    col=mix(col,vec3(2.1,.5,.03),k*max(am*.55,ln*.9)*(1.-rd)); col=mix(col,vec3(2.7,.04,.09),k*rd*.92);
+    float own=uNext.w*step(abs(vE.y-uNext.x),1e-6);   // つぎに当たる・ギリギリになる障害物は、遠くからでも分かるように丸ごと染める
+    col=mix(col,uNext.y>.5?vec3(.85,0.,.05)*(.55+.6*nv):vec3(1.3,.26,.01),own*(uNext.y>.5?.98:.72+.12*pow(1.-nv,1.4))*(1.-k*max(am,rd)));
+    col=mix(col,vec3(3.2,.25,.2),uMark.w*(1.-smoothstep(.8,3.2,distance(vU,uMark.xyz))));   // ぶつかった所
+  }
   o=vec4(min(col,vec3(24.)),uMirror>.5?.56*(1.-.5*f):1.);
 }`];
 
@@ -375,15 +389,25 @@ layout(location=0) in vec2 aP; uniform mat4 uVP; uniform vec4 uQ; uniform vec3 u
 void main(){ vQ=aP; vec3 w=bendW(uQ.xyz)+(uCR*aP.x+uCU*aP.y)*uQ.w; gl_Position=uVP*vec4(w,1.); }`, HEAD + `
 in vec2 vQ; out vec4 o; uniform vec4 uV; uniform vec3 uC;
 void main(){
-  float r=length(vQ), a=atan(vQ.x,vQ.y)/6.2831853+.5; a=fract(a+.5);
-  float w=max(fwidth(r)*1.3,1e-4), band=smoothstep(.76-w,.76,r)*(1.-smoothstep(.88,.88+w,r));
-  float on=step(a,uV.x), tick=1.-smoothstep(.006,.012,abs(a-uV.y));
+  // 自機の下の弧。輪で囲むと、当たり判定に見えてしまう
+  float r=length(vQ), a=(atan(vQ.x,-vQ.y)+1.05)/2.1; if(a<0.||a>1.) discard;
+  float w=max(fwidth(r)*1.3,1e-4); float band=smoothstep(.76-w,.76,r)*(1.-smoothstep(.88,.88+w,r));
+  float on=step(a,uV.x), tick=1.-smoothstep(.012,.022,abs(a-uV.y));
   vec3 c=mix(uC,vec3(1.8),smoothstep(.96,1.,uV.x)*(.5+.5*sin(uV.w*22.)));
   float bg=band*.34, fg=band*on;
   float hr=(r-.82)*9., halo=exp(-hr*hr)*on*.35*uV.x;
   vec3 rgb=c*(fg*1.5+halo)+vec3(1.)*band*tick*.9;
   float al=max(bg,max(fg*.8,band*tick*.8));
   o=vec4(rgb,al)*uV.z;
+}`];
+
+  // 当たり判定の輪：何の上でも読めるように、暗いふちをつけて最前面に描く（#016 #035）
+  SH.aim = [SH.gauge[0], HEAD + `
+in vec2 vQ; out vec4 o; uniform vec4 uC4;
+void main(){
+  float r=length(vQ), w=max(fwidth(r),1e-4);
+  float d=abs(r-.72), ring=1.-smoothstep(.09,.09+w,d), rim=1.-smoothstep(.2,.2+w,d), dot0=1.-smoothstep(.13,.13+w,r), dr=1.-smoothstep(.25,.25+w,r);
+  float a=max(ring,dot0), b=max(max(rim,dr)*.62,a); o=vec4(mix(vec3(.01,.01,.03),uC4.rgb,a)*b,b)*uC4.a;
 }`];
 
   // ───────── 仕上げ（#213 最終出力が画質を決める） ─────────

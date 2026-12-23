@@ -17,12 +17,21 @@
   W.dist = (o, px, py, ps) => {
     let x = px - o.x, y = py - o.y; const z = ps - o.s;
     if (o.sh === 2) return U.hyp3(x, y, z) - o.r;
+    if (o.sh === 5) { const a = o.r * 0.8, b = o.r * 1.05; return (Math.hypot(x, z) * b + Math.abs(y) * a - a * b) / Math.hypot(a, b); }   // 宝石：上下のとがったひし形
+    if (o.sh === 4) { const a = Math.hypot(x, y) - o.r, b = Math.abs(z) - o.hz; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); }   // 進む向きに寝かせた円板
     if (o.rot) { const a = x * o.c + y * o.n; y = -x * o.n + y * o.c; x = a; }
+    if (o.sh === 3) { const a = Math.hypot(y, z) - o.r, b = Math.abs(x) - o.hx; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); }   // 丸い棒
     if (o.sh === 1) return Math.hypot(Math.hypot(x, y) - o.r, z) - o.r2;
     const a = Math.abs(x) - o.hx, b = Math.abs(y) - o.hy, d = Math.abs(z) - o.hz;
     return U.hyp3(Math.max(a, 0), Math.max(b, 0), Math.max(d, 0)) + Math.min(Math.max(a, b, d), 0);
   };
   const setRot = (o, a) => { o.rot = a || 1e-9; o.c = Math.cos(a); o.n = Math.sin(a); };
+
+  // すれちがう瞬間の距離。回る棒・動く隕石・せり出す柱は、その瞬間の姿勢（毎回同じ）にして測る
+  W.pass = (o, px, py) => {
+    const v = [o.x, o.y, o.s, o.rot, o.c, o.n]; if (o.a0 !== undefined) setRot(o, o.a0); if (o.bx !== undefined) { o.x = o.bx; o.y = o.by; } if (o.bs !== undefined) o.s = o.bs;
+    const d = W.dist(o, px, py, o.s); [o.x, o.y, o.s, o.rot, o.c, o.n] = v; return d;
+  };
 
   // ───────── 配置のための道具 ─────────
   let L, r, pts, jobs;
@@ -56,37 +65,39 @@
   const star = (x, y, s) => { L.stars++; obj({ t: 'star', sh: 2, r: 0, x, y, s, draw: drawStar }); };
   const stars = (s0, s1, ds) => { for (let s = s0; s <= s1; s += ds) { const p = at(s); star(p[0], p[1], s); } };
   const ringStars = (s, n, rad) => { const p = at(s); for (let i = 0; i < n; i++) star(p[0] + Math.cos(i / n * TAU) * rad, p[1] + Math.sin(i / n * TAU) * rad, s + i * 2.2); };
-  const gem = (x, y, s, rad, extra) => obj(Object.assign({ t: 'break', sh: 2, r: rad, x, y, s, draw: drawGem }, extra || {}));
+  const gem = (x, y, s, rad, extra) => obj(Object.assign({ t: 'break', sh: 5, r: rad, x, y, s, draw: drawGem }, extra || {}));
   const wall = (s, hx, hy, cols, rows, cx, cy) => obj({ t: 'break', big: true, sh: 0, x: cx || 0, y: cy || 0, s, hx, hy, hz: 0.8, cols, rows, draw: drawWall });
   const cp = s => L.cps.push({ s });
   const ev = (s, id) => L.evs.push({ s, id, done: false });
   const hint = (s, len, text) => L.hints.push({ s, e: s + len, text });
 
-  // 棒の見た目
+  // 棒の見た目。当たる物は、見た目の太さと判定の太さを必ずそろえる。vis の最後の 1 が「当たる物」のしるし（#030）
+  const FIT = 0.47;                                                         // POST・BOULDER の、直径に対する平均の半径
   const LOOK = {
-    rock: (x, y, s, len, th, a) => vis(K.SPIRE, x, y, s, th * 1.24, len, th * 1.24, 0, r() * TAU, a - Math.PI / 2, r() < 0.5 ? C.rock : C.rock2, 0, 0),
-    steel: (x, y, s, len, th, a) => {
-      vis(K.BOX, x, y, s, len, th, th, 0, 0, a, C.steel, 0, 0);
+    rock: (x, y, s, len, th, a, id) => vis(K.POST, x, y, s, th, len, th, 0, r() * TAU, a - Math.PI / 2, r() < 0.5 ? C.rock : C.rock2, 0, 0, id, 1),
+    steel: (x, y, s, len, th, a, id) => {
+      vis(K.BOX, x, y, s, len, th, th, 0, 0, a, C.steel, 0, 0, id, 1);
       const c = Math.cos(a), n = Math.sin(a);
-      for (const k of [-0.32, 0, 0.32]) vis(K.BOX, x + c * len * k, y + n * len * k, s, 0.7, th * 1.12, th * 1.12, 0, 0, a, C.warn, 0.9, 8);
+      for (const k of [-0.32, 0, 0.32]) vis(K.BOX, x + c * len * k, y + n * len * k, s, 0.7, th * 1.03, th * 1.03, 0, 0, a, C.warn, 0.9, 8, id, 1);
     },
-    ruin: (x, y, s, len, th, a) => vis(K.BOX, x, y, s, len, th, th, 0, 0, a, C.bone, 0, 0),
-    neon: (x, y, s, len, th, a) => vis(K.BOX, x, y, s, len, th, th, 0, 0, a, C.mag, 0.4, 0),
-    flesh: (x, y, s, len, th, a) => vis(K.SPIRE, x, y, s, th * 1.24, len, th * 1.24, 0, r() * TAU, a - Math.PI / 2, C.flesh, 0, 0)
+    ruin: (x, y, s, len, th, a, id) => vis(K.BOX, x, y, s, len, th, th, 0, 0, a, C.bone, 0, 0, id, 1),
+    neon: (x, y, s, len, th, a, id) => vis(K.BOX, x, y, s, len, th, th, 0, 0, a, C.mag, 0.4, 0, id, 1),
+    flesh: (x, y, s, len, th, a, id) => vis(K.POST, x, y, s, th, len, th, 0, r() * TAU, a - Math.PI / 2, C.bone, 0, 0, id, 1)
   };
-  const bar = (x, y, s, len, th, a, look) => { LOOK[look](x, y, s, len, th, a); return obj({ t: 'solid', sh: 0, x, y, s, hx: len / 2, hy: th * 0.46, hz: th * 0.46, rot: a }); };
+  const ROUND = { rock: 1, flesh: 1 }, half = (look, th) => th * (ROUND[look] ? FIT : 0.5);
+  const bar = (x, y, s, len, th, a, look) => { const id = r(), q = half(look, th); LOOK[look](x, y, s, len, th, a, id); return obj({ id, t: 'solid', sh: ROUND[look] ? 3 : 0, x, y, s, r: q, hx: len / 2, hy: q, hz: q, rot: a }); };
   // 進路のわき gap の所に棒を置く。sd は棒の法線のどちら側か
   const near = (s, a, sd, gap, th, len, shift, look) => {
-    const p = at(s), d = gap + th * 0.46;
+    const p = at(s), d = gap + half(look, th);
     return bar(p[0] - Math.sin(a) * sd * d + Math.cos(a) * shift, p[1] + Math.cos(a) * sd * d + Math.sin(a) * shift, s, len, th, a, look);
   };
   // 近づくにつれ回って見える棒。すれちがう瞬間の角度は毎回同じ＝理不尽にしない
   const spin = (s, a, sd, gap, th, len, k, col, pat) => {
-    const p = at(s), d = gap + th * 0.46;
+    const p = at(s), d = gap + th * 0.5;
     return obj({
-      t: 'solid', sh: 0, x: p[0] - Math.sin(a) * sd * d, y: p[1] + Math.cos(a) * sd * d, s, hx: len / 2, hy: th * 0.46, hz: th * 0.46, rot: a, a0: a, col, pat,
+      t: 'solid', sh: 0, x: p[0] - Math.sin(a) * sd * d, y: p[1] + Math.cos(a) * sd * d, s, hx: len / 2, hy: th * 0.5, hz: th * 0.5, rot: a, a0: a, col, pat,
       move: (o, G) => setRot(o, o.a0 + k * (o.s - G.p.s)),
-      draw: o => X.add(K.BOX, o.x, o.y, o.s, o.hx * 2, o.hy * 2.17, o.hz * 2.17, 0, 0, o.rot, o.col, 0.35, o.pat || 0, o.k, 0, 0)
+      draw: o => X.add(K.BOX, o.x, o.y, o.s, o.hx * 2, o.hy * 2, o.hz * 2, 0, 0, o.rot, o.col, 0.35, o.pat || 0, o.k, 0, 3)
     });
   };
 
@@ -94,7 +105,7 @@
   function drawStar(o, G) { X.add(K.STAR, o.x, o.y + Math.sin(G.t * 3 + o.k * 6) * 0.12, o.s, 1.25, 1.25, 1.25, 0, G.t * 2.6 + o.k * 6, 0, C.star, 0.25 + (o.got ? -0.2 : 0), 4, o.k, 0, 0); }
   function drawGem(o, G) {
     const c = o.core ? C.core : C.gem, q = o.r * (1 + 0.05 * Math.sin(G.t * 7 + o.k * 9));
-    X.add(K.CRYSTAL, o.x, o.y, o.s, q * 1.75, q * 2.5, q * 1.75, 0, G.t * 0.8 + o.k * 6, Math.sin(o.k * 40) * 0.25, c, o.core ? 0.9 : 0.25, 2, o.k, 0, 0);
+    X.add(K.CRYSTAL, o.x, o.y, o.s, q * 1.95, q * 2.15, q * 1.95, 0, G.t * 0.8 + o.k * 6, Math.sin(o.k * 40) * 0.25, c, o.core ? 0.9 : 0.25, 2, o.k, 0, o.lunge ? 0 : 1);
     if (o.core) for (let i = 0; i < 5; i++) {
       const a = G.t * 1.7 + i / 5 * TAU, R = q * 1.75;
       X.add(K.CRYSTAL, o.x + Math.cos(a) * R, o.y + Math.sin(a) * R, o.s, q * 0.4, q * 0.75, q * 0.4, 0, 0, a - Math.PI / 2, C.core, 0.4, 2, i * 0.2, 0, 0);
@@ -111,9 +122,9 @@
   // ───────── 1 掠：かすめる ─────────
   function kasume() {
     const pillar = (s, sd, gap, w) => {
-      const p = at(s), x = p[0] + sd * (gap + w * 0.38);
-      vis(K.SPIRE, x, 11, s, w, 38, w, 0, r() * TAU, r.range(-0.03, 0.03), r() < 0.5 ? C.rock : C.rock2, 0, 0);
-      obj({ t: 'solid', sh: 0, x, y: 11, s, hx: w * 0.38, hy: 19, hz: w * 0.38 });
+      const id = r(), p = at(s), q = w * 0.38, x = p[0] + sd * (gap + q);
+      vis(K.POST, x, 11, s, q / FIT, 38, q / FIT, 0, r() * TAU, 0, r() < 0.5 ? C.rock : C.rock2, 0, 0, id, 1);
+      obj({ id, t: 'solid', sh: 3, x, y: 11, s, r: q, hx: 19, rot: Math.PI / 2 });
     };
     const extra = (s, g) => { const p = at(s), x = r.range(-12, 12); if (Math.abs(x - p[0]) > g) pillar(s + r.range(-6, 6), Math.sign(x - p[0]), Math.abs(x - p[0]), r.range(3.4, 5)); };
     pt(0, 0, 6); pt(110, 0, 6);
@@ -157,12 +168,13 @@
   // ───────── 2 落：おちる ─────────
   function ochiru() {
     const isle = (x, y, s, w, col) => {
-      vis(K.ROCK, x, y, s + w * 0.32, w * 1.05, w * 1.05, w * 0.95, r() * 0.3, r() * 0.3, r() * TAU, col, 0, 9);
-      vis(K.ROCK, x, y, s, w * 1.12, w * 1.12, w * 0.32, 0, 0, r() * TAU, col, 0, 9);
+      const id = r();
+      vis(K.ROCK, x, y, s + w * 0.32, w * 0.94, w * 0.94, w * 0.95, r() * 0.3, r() * 0.3, r() * TAU, col, 0, 9, id, 1);
+      vis(K.BOULDER, x, y, s, w * 0.5 / FIT, w * 0.5 / FIT, w * 0.4, 0, 0, r() * TAU, col, 0, 9, id, 1);
       for (let i = 0; i < 3; i++) { const a = r() * TAU, q = w * 0.3 * r(); vis(K.SPIRE, x + Math.cos(a) * q, y + Math.sin(a) * q, s - w * 0.17 - w * 0.1, w * 0.14, w * 0.34, w * 0.14, Math.PI / 2, 0, 0, C.grass, 0, 0); }
-      return obj({ t: 'solid', sh: 2, r: w * 0.45, x, y, s: s + w * 0.08 });
+      return obj({ id, t: 'solid', sh: 4, r: w * 0.485, hz: w * 0.12, x, y, s });
     };
-    const nearIsle = (s, a, gap, w, col) => { const p = at(s), d = gap + w * 0.45; isle(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, s, w, col); };
+    const nearIsle = (s, a, gap, w, col) => { const p = at(s), d = gap + w * 0.485; isle(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, s, w, col); };
     pt(0, 0, 0); pt(120, 0, 0);
     sec(190, 1330, 76, { ax: 7, ay: 5.5 }, (i, s) => {
       const p = at(s), a = Math.atan2(-p[1], -p[0]) + r.range(-0.6, 0.6), w = r.range(8, 12);
@@ -279,9 +291,9 @@
         move: (o, G) => { const d = b - LEAD - G.beat, q = d < 0 ? 1 - U.smooth(-0.1, -0.32, d) : d > c0 ? 0.12 * G.pulse : U.smooth(c0, c1, d), k = (1 - q) * 7.5; o.x = o.bx + (ho ? dir * k : 0); o.y = o.by + (ho ? 0 : dir * k); o.hot = q; },
         draw: o => {
           const q = o.hot || 0;
-          X.add(K.BOX, o.x, o.y, o.s, o.hx * 2, o.hy * 2, 2.6, 0, 0, 0, o.k < 0.5 ? C.vio : C.mag, 0.25 + 1.1 * q, 0, o.k, 0, 0);
+          X.add(K.BOX, o.x, o.y, o.s, o.hx * 2, o.hy * 2, 2.6, 0, 0, 0, o.k < 0.5 ? C.vio : C.mag, 0.25 + 1.1 * q, 0, o.k, 0, 2);
           // 先っぽを白く光らせて、通れるすき間をはっきり見せる（#030）
-          X.add(K.BOX, ho ? o.x - dir * (o.hx - 0.25) : o.x, ho ? o.y : o.y - dir * (o.hy - 0.25), o.s, ho ? 0.56 : o.hx * 2.06, ho ? o.hy * 2.06 : 0.56, 2.7, 0, 0, 0, C.tip, 0.2 + 2 * q, 8, o.k, 0, 0);
+          X.add(K.BOX, ho ? o.x - dir * (o.hx - 0.25) : o.x, ho ? o.y : o.y - dir * (o.hy - 0.25), o.s, ho ? 0.5 : o.hx * 2.03, ho ? o.hy * 2.03 : 0.5, 2.7, 0, 0, 0, C.tip, 0.2 + 2 * q, 8, o.k, 0, 2);
         }
       });
     };
@@ -325,11 +337,11 @@
   };
   function kyo() {
     const meteor = (x, y, s, rad, k, vx, vy) => obj({
-      t: 'solid', sh: 2, r: rad * 0.8, x, y, s, bx: x, by: y, bs: s, hot: k > 0,
+      t: 'solid', sh: 2, r: rad * 0.9, x, y, s, bx: x, by: y, bs: s, hot: k > 0,
       move: (o, G) => { const d = Math.max(0, o.bs - G.p.s); o.s = o.bs + k * d; o.x = o.bx + vx * d; o.y = o.by + vy * d; },
-      draw: (o, G) => X.add(K.ROCK, o.x, o.y, o.s, rad * 2.3, rad * 2.3, rad * 2.3, G.t * (0.6 + o.k), G.t * 0.8, o.k * 6, k ? C.lava : C.aster, k ? 0.75 : 0, 0, o.k, 0, 0)
+      draw: (o, G) => X.add(K.BOULDER, o.x, o.y, o.s, o.r / FIT, o.r / FIT, o.r / FIT, G.t * (0.6 + o.k), G.t * 0.8, o.k * 6, k ? C.lava : C.aster, k ? 0.75 : 0, 0, o.k, 0, k ? 3 : 1)
     });
-    const nearM = (s, a, gap, rad, k, v) => { const p = at(s), d = gap + rad * 0.8; meteor(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, s, rad, k, Math.cos(a + 1.6) * v, Math.sin(a + 1.6) * v); };
+    const nearM = (s, a, gap, rad, k, v) => { const p = at(s), d = gap + rad * 0.9; meteor(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d, s, rad, k, Math.cos(a + 1.6) * v, Math.sin(a + 1.6) * v); };
     const toward = p => Math.atan2(-p[1], -p[0]);
     pt(0, 0, 0); pt(140, 0, -1);
     // 前半：腹の下を、尾から頭へ
@@ -361,7 +373,7 @@
     pt(3580, 0, 0);
     sec(3640, 4090, 40, { ax: 6, ay: 4 }, (i, s) => {
       const p = at(s), a = r() * Math.PI, sd = (-Math.sin(a) * -p[0] + Math.cos(a) * -p[1]) >= 0 ? 1 : -1;
-      if (i % 2) spin(s, a, sd, 1.65, 2, 32, 0.018 * r.sign(), C.flesh); else near(s, a, sd, 1.6, 2.7, 34, 0, 'flesh');
+      if (i % 2) spin(s, a, sd, 1.65, 2, 32, 0.018 * r.sign(), C.bone); else near(s, a, sd, 1.6, 2.7, 34, 0, 'flesh');
       near(s + 8, a + 1.4, r.sign(), r.range(4.6, 6.4), 2, 30, 0, 'flesh');
       if (i % 4 === 1) { const q = at(s + 20); gem(q[0], q[1], s + 20, 1.7); }
     });
@@ -402,7 +414,7 @@
   const BUILD = [kasume, ochiru, yami, haku, kyo];
   W.load = i => {
     const st = GK.STAGES[i];
-    L = { o: [], cps: [], evs: [], hints: [], sheets: [], vis: Array.from({ length: 10 }, () => []), stars: 0, notes: 0 };
+    L = { o: [], cps: [], evs: [], hints: [], sheets: [], vis: Array.from({ length: X.NK }, () => []), stars: 0, notes: 0 };
     r = U.rng(4000 + i * 131); pts = []; jobs = []; sgn = 1;
     BUILD[i]();
     L.o.sort((a, b) => a.s - b.s);
@@ -412,7 +424,7 @@
   };
   // タイトル：300m ごとに同じ景色がくり返すので、いつまでも飛んでいられる
   W.title = () => {
-    L = { o: [], cps: [{ s: 0, score: 0 }], evs: [], hints: [], sheets: [], vis: Array.from({ length: 10 }, () => []), stars: 0, notes: 0 };
+    L = { o: [], cps: [{ s: 0, score: 0 }], evs: [], hints: [], sheets: [], vis: Array.from({ length: X.NK }, () => []), stars: 0, notes: 0 };
     r = U.rng(77); const one = [];
     for (let s = 0; s < 300; s += 15) for (const d of [-1, 1]) {
       const h = r.range(18, 44), w = r.range(9, 17); one.push([d * (17 + w * 0.5 + r.range(0, 12)), h / 2 - 8, s + r.range(-5, 5), w, h, r() * TAU, C.far, r()]);   // 遠くで跳ぶくじらが見える高さに抑える
