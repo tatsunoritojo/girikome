@@ -1,2 +1,3 @@
 # tools/pack-stars.mjs が生成する圧縮データ
 stars/*.js -diff linguist-generated=true
+art/*.js -diff linguist-generated=true

@@ -22,6 +22,7 @@ try {
   const usable = () => page.evaluate(() => GK.Stars.list.filter(s => s.open()).map(s => s.id).join(''));
   await page.goto(url);
   await ready('A');
+  await page.locator('.logo img').evaluate(e => e.decode());
   assert.equal(await usable(), 'ABCD');
   assert.equal(await page.evaluate(() => GK.Stars.status(GK.Stars.list[1])), undefined);
   await open();
@@ -103,14 +104,26 @@ try {
     for (let i = 0; i < 1600; i++) X.adapt(16.67);
     return [...down, X.q, X.msaa];
   }), [.5, false, 1, true]);
+  await page.locator('.title [data-i="2"]').click();
+  await page.locator('.select .orb').first().waitFor();
+  await page.waitForFunction(() => ['earth_daymap', 'earth_clouds', 'mars', 'mercury', 'jupiter', 'neptune', 'stars_milky_way'].every(GK.X.mapReady));
+  await shot('planets');
+  await page.keyboard.press('Escape');
   await page.locator('.title [data-i="0"]').click();
+  // F2 の自動走行は音を消す。この区間では音を有効にし、進路だけを補助する。
+  await page.waitForFunction(() => GK.A.running());
+  await page.evaluate(() => { GK.G.bot = { err: 0 }; });
   await page.waitForFunction(() => GK.G.mode === 'play' && GK.G.p.s > 80);
   await page.keyboard.down('Space');
-  await page.waitForFunction(() => GK.G.p.charge > .55);
+  await page.waitForFunction(() => GK.G.p.hold && GK.G.p.charge === 1);
   await shot('hold');
   await page.keyboard.up('Space');
   await page.waitForFunction(() => GK.G.p.burst > 0);
   await shot('burst');
+  await page.waitForFunction(() => GK.G.starRun >= 8 || document.querySelector('#fatal pre').textContent);
+  assert.equal(await page.locator('#fatal pre').textContent(), '');
+  await page.evaluate(() => { GK.G.bot = null; });
+  console.log('地図7枚、音ありの満タン・突進・星の連続取得を確認');
   await page.keyboard.press('Escape');
   await page.locator('.pause').waitFor();
   await page.setViewportSize({ width: 480, height: 270 });

@@ -7,7 +7,7 @@
   const G = GK.G = {
     mode: 'boot', view: 'title', t: 0, stage: 0, st: ST[0], song: 0, beat: 0, pulse: 0, stop: 0, slow: 1, heat: 0, combo: 0, comboT: 0, maxCombo: 0, mult: 1, maxMul: 1, risk: 0, split: [], score: 0, total: 0, starN: 0, noteN: 0,
     mods: newMods(), cards: [], waves: [], off: 0, calm: 1, showComet: true, white: 0, dim: 0, whaleHit: 0, jump: null, eye: null, glyph: null, finale: null, final: null, lineCol: [1, 1, 1],
-    p: { x: 0, y: 6, s: 0, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, burstMax: 1, power: 0, charge: 0, hold: false, full: false, tx: 0, ty: 6, spin: 0, spinV: 0, wob: 0, fall: 50, wet: 0, hurtT: 0 },
+    p: { x: 0, y: 6, s: 0, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, burstMax: 1, pressedAt: 0, launchedAt: 0, power: 0, charge: 0, hold: false, full: false, tx: 0, ty: 6, spin: 0, spinV: 0, wob: 0, fall: 50, wet: 0, hurtT: 0 },
     cam: { x: 0, y: 6, tx: 0, ty: 6, back: 11.5, fov: 64, roll: 0, mix: 1, last: 'title' }
   };
   V.init(G);
@@ -129,10 +129,17 @@
     if (p.hold) heat(-P.heat.hold * h); else heat(-P.heat.fade * h);
     if (p.inv > 0) p.inv -= h;
     if (p.burst > 0) p.burst -= h;
-    if (I.hold && !p.hold && p.burst <= 0) { p.hold = true; p.full = p.charge >= 1; S.chargeOn(); }
+    if (I.hold && !p.hold && p.burst <= 0) {
+      p.hold = true; p.pressedAt = G.t; p.full = p.charge >= 1; S.chargeOn();
+      I.rumble(.05, .22, 36);
+    }
     if (!p.hold) return;
     charge(P.hold.rate * G.mods.rate * h * (G.finale ? 1.4 : 1));
-    if (p.charge >= 1 && !p.full) { p.full = true; S.full(); F.sparkle(p.x, p.y, p.s, [1, 0.85, 0.4], 12, p.v); pop('まんたん！', 'full'); I.rumble(0.1, 0.4, 70); }
+    if (p.charge >= 1 && !p.full) {
+      p.full = true; S.full(); F.sparkle(p.x, p.y, p.s, [1, .85, .4], 14, p.v);
+      F.ring(p.x, p.y, p.s + .6, p.v, 3.7, F.tailCol, .26);
+      I.rumble(.17, .52, 74);
+    }
     if (!I.hold) { dropHold(); if (p.charge >= P.hold.minRelease) burst(); else dud(); }
   }
   function dud() {                                                        // たまっていなくても、必ず反応する（#104）
@@ -142,9 +149,10 @@
     let c = p.charge;
     if (G.st.id === 'beat' && Math.abs(G.beat - Math.round(G.beat)) < 0.17) { c = Math.min(1, c + 0.25); gain(6); pop('ノッた！', 'full', 0, 0.8); }
     heat(P.heat.burst * c); p.power = c; p.burstMax = p.burst = G.finale ? 3 : lerp(P.burst.dur0, P.burst.dur1, c) * G.mods.dur; p.charge = 0; p.full = false;
-    p.inv = Math.max(p.inv, p.burst + 0.22); p.spinV = 20 + 12 * c;
+    p.inv = Math.max(p.inv, p.burst + 0.22); p.launchedAt = G.t;
     if (G.st.id !== 'beat') p.v += P.burst.speedAdd * (0.4 + 0.4 * c);
-    S.burst(c); A.duck(0.7, 0.2); F.burst(p.x, p.y, p.s, c, F.tailCol, p.v); F.shake(c > 0.7 ? 1 : 0); I.rumble(0.5, 0.7, 170);
+    S.burst(c); A.duck(0.7, 0.2); F.burst(p.x, p.y, p.s, c, F.tailCol, p.v); F.shake(c > 0.7 ? 1 : 0);
+    I.rumble(.18 + .53 * c, .7, 65 + 85 * c);
     if (G.stage === 2 || inside()) { V.wave(p.x, p.y, p.s, 1.1 + 0.8 * c, 46 + 30 * c, inside() ? 1 : 0); S.wave(true); }
   }
 
@@ -431,7 +439,7 @@
     dropHold(); G.off = 0; G.stage = 0; G.st = ST[0]; W.title(); F.clear(); F.water = true; F.fall = false; dress(); A.squeeze(false); A.water(0.01);
     Object.assign(G, { mode: 'title', view: 'title', stop: 0, heat: 0, combo: 0, jump: null, eye: null, glyph: null, finale: null, final: null, white: 0, dim: 0, whaleHit: 0, showComet: true, titleT: 2 });
     G.waves.length = 0; G.cam.mix = 1; G.cam.last = 'title';
-    Object.assign(p, { s: 0, x: 0, y: 6, tx: 0, ty: 6, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, charge: 0, hold: false, hurtT: 0, wet: 0, spin: 0 });
+    Object.assign(p, { s: 0, x: 0, y: 6, tx: 0, ty: 6, vx: 0, vy: 0, v: 27, hp: 3, hpMax: 3, inv: 0, burst: 0, charge: 0, hold: false, hurtT: 0, wet: 0, spin: 0, spinV: 0, wob: 0 });
     V.snap(); I.gyroZero(); anchor(); music('graze', { level: 0 }); ready('graze'); UI.hint(null); UI.accent(ST[0].color); UI.title(); constel(true);
   }
   GK.toTitle = toTitle;

@@ -288,10 +288,13 @@ window.GK = window.GK || {};
 
   I.release = () => { keys.clear(); mouseHold = false; touchHold.clear(); };
   I.rumble = (strong, weak, ms) => {
+    if (!U.save.opt.shake || GK.G?.bot) return;
+    const strength = U.save.opt.shake === 1 ? .5 : 1;
     try {
+      if (I.touch && navigator.vibrate) { navigator.vibrate(Math.round(ms * .32 * strength)); return; }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       for (const p of pads) if (p && p.vibrationActuator && p.vibrationActuator.playEffect) {
-        p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => { });
+        p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong * strength, weakMagnitude: weak * strength }).catch(() => { });
         break;
       }
     } catch (e) { /* 振動が無い環境 */ }

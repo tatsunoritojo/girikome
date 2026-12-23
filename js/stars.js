@@ -33,10 +33,14 @@
     load
   };
 
+  function refresh(id) {
+    const menu = GK.UI.menu;
+    if (menu?.cls === 'stars' && list[menu.sel].id === id) menu.look(menu.sel);
+  }
   function fail(id, e) {
     bank.set(id, { status: 'failed' });
     X.missing.push('星 ' + id + ' を読み込めませんでした。' + e);
-    if (GK.UI.menu?.cls === 'stars') GK.UI.redraw();
+    refresh(id);
   }
   function load(s) {
     if (bank.has(s.id)) return;
@@ -81,7 +85,7 @@
         n.translation = new Float32Array(n.pos || [0, 0, 0]);
       }
       bank.set(id, Object.assign(model, { vao, status: 'ready' }));
-      if (GK.UI.menu?.cls === 'stars') GK.UI.redraw();
+      refresh(id);
     } catch (e) { fail(id, e); }
   };
 

@@ -22,10 +22,10 @@
   };
 
   // ───────── カメラ（#061 くっつけない。高さと勢いを画面に残す） ─────────
-  V.snap = () => { const p = G.p, c = G.cam; c.x = p.x * P.cam.stickX; c.y = p.y; c.tx = p.x * 0.8; c.ty = p.y; c.back = P.cam.back; c.fov = P.cam.fov; c.roll = 0; };
+  V.snap = () => { const p = G.p, c = G.cam; c.x = p.x * P.cam.stickX; c.y = p.y; c.tx = p.x * 0.8; c.ty = p.y; c.back = P.cam.back; c.fov = P.cam.fov; c.roll = c.bank = c.pitch = c.lag = 0; };
   function camera(dt) {
     const p = G.p, c = G.cam, C = P.cam, b = G.st.bounds, mid = (b[1] + b[2]) / 2, wet = G.st.water && G.mode !== 'ending';
-    const bk = p.hold ? -2.6 : p.burst > 0 ? 1 + 3.2 * p.power : 0;
+    const bk = p.hold ? -1.05 - 1.65 * p.charge : p.burst > 0 ? 1 + 3.2 * p.power : 0;
     c.x = damp(c.x, p.x * C.stickX, 9, dt);
     c.y = damp(c.y, mid + (p.y - mid) * (C.stickY + (wet ? 0.13 : 0)), 7.5, dt);
     c.back = damp(c.back, C.back + bk, p.burst > 0 ? 9 : 6, dt);
@@ -61,6 +61,38 @@
     return [cc * cb * v[0] + (cc * sb * sa - sc * ca) * v[1] + (cc * sb * ca + sc * sa) * v[2], sc * cb * v[0] + (sc * sb * sa + cc * ca) * v[1] + (sc * sb * ca - cc * sa) * v[2], -sb * v[0] + cb * sa * v[1] + cb * ca * v[2]];
   };
   const RIM = U.col('#3a1a4a', 0.35), BLACK = [0.004, 0.004, 0.01], CHEEK = U.col('#ff7a6b', 0.95), HI = [1.6, 1.6, 1.6];
+  // 進路は変えずに体だけを先に倒し、左右の先端を一拍遅れて振る。
+  function flight(p, dt) {
+    const c = G.cam, fast = sat((p.v - 25) / 62);
+    c.bank = damp(c.bank || 0, Math.tanh(p.vx * .057), 13, dt);
+    c.pitch = damp(c.pitch || 0, Math.tanh(p.vy * .048), 12, dt);
+    c.lag = damp(c.lag || 0, c.bank, 6, dt);
+    const bank = c.bank, slip = bank - c.lag;
+    let pitch = .79 + .25 * fast - c.pitch * .38, roll = -.67 * bank, yaw = -.46 * bank;
+    let width = 1.04, height = .96, depth = 1.12, flex = .16 + .16 * fast, bend = -.08;
+    if (p.hold) {
+      // 初動で身を低くし、中心は厚みを残す。ため切りで先端まで波が伝わる（#120 #148）。
+      const h = G.t - p.pressedAt, v = p.charge, k = .18 + .82 * v;
+      const press = .16 * Math.sin(h * 32) * Math.exp(-8 * h);
+      const beat = Math.sin(h * 13 + 4 * v) * (.023 + .038 * v);
+      const squeeze = k + press + beat;
+      width = 1.11 + .66 * squeeze;
+      height = .88 - .53 * squeeze;
+      depth = 1.06 + .19 * k;
+      pitch = .36 - .21 * k - .14 * c.pitch;
+      roll *= .45 - .23 * k; yaw *= .52;
+      bend = -.025 - .06 * k - .48 * press + 1.12 * beat; flex = -.08 * k;
+    } else if (p.burst > 0) {
+      const h = G.t - p.launchedAt, snap = Math.exp(-8 * h) * Math.cos(23 * h);
+      const speed = smooth(0, .24, p.burst);
+      width = 1.04 - .17 * speed - .26 * snap;
+      height = .96 - .07 * speed + .5 * snap;
+      depth = 1.12 + 1.1 * speed + .55 * snap;
+      pitch = lerp(pitch, .42 - c.pitch * .22, speed) + .31 * snap;
+      flex = .26 + .54 * speed; bend = .12 * snap;
+    }
+    return { angles: [pitch, Math.PI + yaw, roll], stretch: [width, height, depth], flex: [flex, bend, slip * .46] };
+  }
   function comet(dt) {
     const p = G.p, menu = GK.UI.menu, page = menu?.cls;
     if (!G.showComet || (G.mode === 'title' && page !== 'title' && page !== 'stars')) return;
@@ -81,11 +113,18 @@
       const t = G.t, wave = Math.sin(t * 1.8), turn = page === 'stars' ? menu.turn : 0;
       const spin = page === 'result' ? 0 : p.spin;
       // 正面が +Z のモデルを飛行時にだけ反転。全体の伸縮は従来の1回分だけ掛ける。
-      const size = hero ? 1 : S * .5;
+      const t0 = menu?.arrival ?? 1;
+      const entry = 1 - .32 * Math.cos(t0 * 6.4) * (1 - t0) ** 3;
+      const sweep = page === 'title' ? 1.85 * (1 - t0) ** 4 : 0;
+      const size = hero ? entry : S * .5;
+      const fly = !hero && G.mode === 'play' && p.hurtT <= 0 && p.wob <= 0 ? flight(p, dt) : null;
+      if (fly) [sx, sy, sz] = fly.stretch;
       return {
-        model, hero, pos: hero ? [0, .052 * wave, 0] : [x, y, 0],
-        angles: hero ? [.07 * wave, turn - .24 + .18 * Math.sin(t * 1.1), -.1 + .08 * wave + spin]
-          : [-rx, ry + Math.PI, rz],
+        model, hero, pos: hero ? [sweep, .052 * wave + .66 * sweep, 0] : [x, y, 0],
+        angles: page === 'title' ? [.03 + .11 * wave, -.42 + .16 * Math.sin(t * 1.1), .28 + .09 * wave + spin - .48 * sweep]
+          : hero ? [.07 * wave, turn + .19 + .12 * Math.sin(t * 1.1), -.13 + .08 * wave + spin - .4 * (1 - t0) ** 3]
+          : fly ? fly.angles : [-rx, ry + Math.PI, rz],
+        flex: fly?.flex,
         scale: [size * sx, size * sy, size * sz], flash: fl, power: p.charge + (p.burst > 0 ? 1.2 : 0),
         tint: [...G.skin.body, U.save.skin ? .52 : 0]
       };
@@ -193,9 +232,21 @@
     const g = G.glyph, q = Math.floor(G.beat / 16) % 2, vf = sat((p.v - 60) / 110);
     const tc = F.tailCol, full = p.charge >= 1;
     const page = GK.UI.menu?.cls, gallery = page === 'stars';
-    const hero = star?.hero || GK.UI.portrait();
+    const chart = page === 'select';
+    const cover = page === 'title' && X.canStar && GK.Stars.status(GK.Stars.current()) !== 'failed';
+    const hero = page === 'title' && !cover ? null : star?.hero || GK.UI.portrait() || (chart ? [0, 0, X.H / X.W, 1] : null);
+    const faces = [];
+    if (gallery && X.canStar) GK.UI.faces().forEach((el, i) => {
+      const s = GK.Stars.list[i], chosen = i === GK.UI.menu.sel;
+      const model = chosen ? star?.model : GK.Stars.pose(s, 'idle', dt);
+      if (!model) return;
+      const a = G.t * 2.5 - i;
+      faces.push({ model, hero: GK.UI.portrait(el), pos: [0, .05 * Math.sin(a), 0],
+        angles: [0, .1 * Math.sin(a), .08 * Math.cos(a)], scale: [1, 1, 1],
+        tint: [1, 1, 1, 0], flash: 0, power: 0, locked: !s.open() });
+    });
     X.render({
-      gallery, hero, scene: gallery ? 2 : title ? 1 : 3,
+      gallery: gallery || chart || cover, hero, faces, arrival: GK.UI.menu?.arrival ?? 1, scene: chart ? 4 : gallery ? 2 : title ? 1 : 3,
       accent: hero && U.col((gallery ? GK.Stars.list[GK.UI.menu.sel] : GK.Stars.current()).color),
       time: G.t % 3600, s0: p.s, eye: cam.eye, target: cam.tg, roll: cam.roll, fov: cam.fov, bend, env, mode, sky, star,
       water: st.water && !end ? 1 : 0, up: i === 1 && !end ? [0, 0, 1] : [0, 1, 0], mix, dawn, beat: G.pulse, run: p.s + G.off,
@@ -211,7 +262,7 @@
       post: {
         ex: (end ? 0.85 : st.exposure) * (1 - 0.22 * G.cam.sq), bloom: mode === 0 ? 0.07 : 0.13, ray: end || sky === 0 ? 0.03 : sky === 3 ? 0.02 + 0.03 * G.pulse : 0,
         blur: G.cam.blur + 0.02 * vf, ca: G.cam.blur * 0.05 + (p.hurtT > 0 ? 0.04 : 0), vig: 0.42 + 0.5 * G.cam.sq + (p.hp === 1 && G.mode === 'play' ? 0.12 + 0.1 * G.pulse : 0),
-        flash: clamp(Math.max(F.flashV, G.white), 0, 1), flashC: G.white > F.flashV ? [1, 0.98, 0.94] : F.flashC, inv: F.inv, sat: 1.1 - 0.32 * G.cam.sq, dim: clamp(dim, 0, 1)
+        flash: clamp(Math.max(F.flashV, G.white), 0, 1), flashC: G.white > F.flashV ? [1, 0.98, 0.94] : F.flashC, inv: F.inv, sat: 1.1 - .14 * G.cam.sq, dim: clamp(dim, 0, 1)
       }
     });
   };

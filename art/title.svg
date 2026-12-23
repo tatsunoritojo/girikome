@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 740 424" role="img" aria-label="ギリギリコメット">
+ <defs>
+  <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fffdf0"/><stop offset=".53" stop-color="#fff"/><stop offset=".54" stop-color="#b5efff"/><stop offset=".97" stop-color="#f7ffff"/></linearGradient>
+  <linearGradient id="sun" x2=".06" y2="1"><stop stop-color="#fffac7"/><stop offset=".16" stop-color="#ffeb66"/><stop offset=".49" stop-color="#ffcf30"/><stop offset=".5" stop-color="#ffa017"/><stop offset="1" stop-color="#ff6419"/></linearGradient>
+  <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#327ac9"/><stop offset=".49" stop-color="#1e3993"/><stop offset=".53" stop-color="#d33331"/><stop offset="1" stop-color="#ad1741"/></linearGradient>
+  <path id="ki" d="M8 42 51 35 45 12 85 6 90 28 127 22 134 53 98 60 101 72 150 64 157 97 109 105 118 140 77 149 69 112 9 122 2 89 61 79 58 67 15 74ZM97 4 113-2 129 15 111 22ZM120-4 135-10 151 7 135 13Z"/>
+  <path id="ri" d="M3 17 43 11 46 94 6 97ZM76 4 120 0 121 54Q124 130 42 153L19 122Q79 103 77 54Z"/>
+  <g id="top"><use xlink:href="#ki"/><use xlink:href="#ri" transform="translate(167,9) rotate(-3 60 80)"/><use xlink:href="#ki" transform="translate(294,6) rotate(3 80 80)"/><use xlink:href="#ri" transform="translate(463,2) rotate(-4 65 80)"/></g>
+  <g id="lower">
+   <path d="M3 19 151 13 151 156 106 158 106 148 0 152 2 111 106 107 107 56 1 61Z"/>
+   <path d="M168 52 192 18Q221 29 247 47L270-2 316 10Q299 51 284 72L323 105 292 142 256 108Q223 141 160 165L136 132Q189 109 218 81Z"/>
+   <path d="M324 59 353 48 371 94 340 107ZM360 46 390 36 405 83 378 94ZM416 49 455 57Q435 147 352 168L330 137Q402 120 416 49Z"/>
+   <path d="M474 4 523 0 519 46Q568 57 610 83L583 127Q549 104 516 95L512 159 462 163Z"/>
+  </g>
+  <g id="word"><use xlink:href="#top"/><use xlink:href="#lower" transform="translate(34 150)"/></g>
+  <path id="spark" d="M0-36Q3-4 26 0Q3 4 0 36Q-4 4-26 0Q-4-4 0-36"/>
+ </defs>
+ <g transform="translate(75 65) rotate(-5) skewX(-9)" stroke-linejoin="round">
+  <path d="M-70 179Q150 134 596 69L653 95 19 258 135 188Z" fill="#39d7ff"/>
+  <path d="M-35 205 246 151-26 225 78 193ZM-23 142 163 119 51 144Z" fill="#faffff"/>
+  <use xlink:href="#word" transform="translate(-3 8)" stroke="#fff7df" stroke-width="36"/>
+  <use xlink:href="#word" transform="translate(-4 14)" stroke="#10183e" stroke-width="20" fill="#10183e"/>
+  <use xlink:href="#word" transform="translate(-2 10)" stroke="url(#edge)" stroke-width="14" fill="url(#edge)"/>
+  <use xlink:href="#word" stroke="#0b2051" stroke-width="16" fill="#112154"/>
+  <use xlink:href="#top" stroke="#fff" stroke-width="2" fill="url(#ice)"/>
+  <use xlink:href="#lower" transform="translate(34 150)" stroke="#fff493" stroke-width="3" fill="url(#sun)"/>
+  <path d="M-29 335Q137 394 579 293Q245 396 69 375L108 362Q16 358-29 335Z" fill="#ff7734" stroke="#172050" stroke-width="7"/>
+  <path d="M-29 335Q163 386 579 293Q236 384 69 365L104 358Q5 353-29 335Z" fill="#ffde39"/>
+  <path d="M-21 336Q160 381 554 298Q191 387-21 336" fill="#fff"/>
+  <g transform="translate(584,144) rotate(13)">
+   <path d="M0-65 17-20 65-17 27 13 40 57 0 34-40 57-27 13-65-17-17-20Z" fill="url(#sun)" stroke="#fff7d8" stroke-width="19"/>
+   <path d="M0-65 17-20 65-17 27 13 40 57 0 34-40 57-27 13-65-17-17-20Z" fill="url(#sun)" stroke="#121d51" stroke-width="9"/>
+   <path d="M-45-12-13-14 0-45-2-5Z" fill="#fff"/>
+  </g>
+  <use xlink:href="#spark" transform="translate(16 52)" fill="white"/>
+  <use xlink:href="#spark" transform="translate(170 170) scale(.78)" fill="white"/>
+  <use xlink:href="#spark" transform="translate(459 21) scale(.65)" fill="#fffda2"/>
+  <use xlink:href="#spark" transform="translate(413 304) scale(.67)" fill="white"/>
+ </g>
+</svg>
