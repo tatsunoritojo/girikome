@@ -164,6 +164,7 @@ void main(){
     col=base*(.42+1.0*nv)*(1.+emi)+vec3(1.,.86,.62)*fr*1.1;
   } else if(pat==7){ col=base+vec3(1.5)*pow(max(dot(N,normalize(V+vec3(.3,.7,.2))),0.),60.); }
   else if(pat==8){ col=base*(1.+emi); }
+  else if(pat==10){ if(dot(N,V)>0.) discard; col=base; }   // ふちどり：ひとまわり大きい形の、裏側だけを塗る
   else self=false;
 
   if(!self){

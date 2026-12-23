@@ -260,21 +260,23 @@
       GK.A.MA.forEach(n => notes.push([LEAD + v * 64 + n[0] / 2, n[1], n[2], v, 0]));
       GK.A.MB.forEach(n => notes.push([LEAD + v * 64 + 32 + n[0] / 2, n[1], n[2], v, 1]));
     }
+    const gapAt = b => GK.P.beat.gap[b - LEAD < 64 ? 0 : 1];                  // 柱のすき間と輪の半径を、いつも同じにする
     const px = b => 5 * Math.sin(b * 0.2) + 1.8 * Math.sin(b * 0.083 + 1);
     pt(0, 0, 0); pt(LEAD * PB - 60, 0, 0);
     for (const n of notes) {
       const s = n[0] * PB, x = px(n[0]), y = U.clamp((n[2] - 74.5) * 0.56, -4.2, 4.2);
       pt(s, x, y); L.notes++;
-      obj({ t: 'note', sh: 2, r: 0, x, y, s, beat: n[0], songBeat: n[0] - LEAD, len: n[1], midi: n[2], R: 2.7, draw: drawNote });
+      obj({ t: 'note', sh: 2, r: 0, x, y, s, beat: n[0], songBeat: n[0] - LEAD, len: n[1], midi: n[2], R: gapAt(n[0]), draw: drawNote });
     }
     pt(notes[notes.length - 1][0] * PB + 40, 0, 0); pt(140 * PB, 0, 0);
+    // 通りすぎたら、すぐ引っこむ。カメラの前に残ると、自機と次の輪が隠れる（#035）
     // 拍に合わせてせり出す柱。自機が通る1拍前に閉じおわり、最後のすき間を見せておく（直前に閉じると「行けそう」に見えて当たる）
     const piston = (b, side, gap, w) => {
       const s = b * PB, p = at(s), ho = side < 2, dir = side % 2 ? 1 : -1, len = 13, [c0, c1] = GK.P.beat.close;
       const ex = ho ? p[0] + dir * (gap + len / 2) : p[0], ey = ho ? p[1] : p[1] + dir * (gap + len / 2);
       obj({
         t: 'solid', soft: true, sh: 0, x: ex, y: ey, s, hx: ho ? len / 2 : w / 2, hy: ho ? w / 2 : len / 2, hz: 1.3, bx: ex, by: ey,
-        move: (o, G) => { const d = b - LEAD - G.beat, q = d > c0 ? 0.12 * G.pulse : U.smooth(c0, c1, d), k = (1 - q) * 7.5; o.x = o.bx + (ho ? dir * k : 0); o.y = o.by + (ho ? 0 : dir * k); o.hot = q; },
+        move: (o, G) => { const d = b - LEAD - G.beat, q = d < 0 ? 1 - U.smooth(-0.1, -0.32, d) : d > c0 ? 0.12 * G.pulse : U.smooth(c0, c1, d), k = (1 - q) * 7.5; o.x = o.bx + (ho ? dir * k : 0); o.y = o.by + (ho ? 0 : dir * k); o.hot = q; },
         draw: o => {
           const q = o.hot || 0;
           X.add(K.BOX, o.x, o.y, o.s, o.hx * 2, o.hy * 2, 2.6, 0, 0, 0, o.k < 0.5 ? C.vio : C.mag, 0.25 + 1.1 * q, 0, o.k, 0, 0);
@@ -285,7 +287,7 @@
     };
     run();
     for (let b = LEAD + 16; b < LEAD + 128; b++) {
-      const q = b - LEAD, bar4 = Math.floor(q / 4), beat = q % 4, gapK = GK.P.beat.gap[q < 64 ? 0 : 1];
+      const q = b - LEAD, bar4 = Math.floor(q / 4), beat = q % 4, gapK = gapAt(b);
       if (q >= 64 && beat === 0 && bar4 % 4 === 2) { const p = at(b * PB); gem(p[0], p[1], b * PB, 2.2); continue; }
       if (bar4 % 8 === 7) continue;                                         // 段落の終わりは休ませる（#105）
       if (q < 32 ? beat === 0 : q < 64 ? beat % 2 === 0 : beat !== 3) {
