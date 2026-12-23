@@ -165,7 +165,7 @@
       const d = W.dist(o, p.x, p.y, p.s) - P.player.hitR;
       if (o.t === 'heart') { if (p.burst > 0 && d < 3) { finalHit(o); return; } continue; }
       if (o.t === 'break' && p.burst > 0 && d < P.burst.reach * m.reach && dz > -1.5) { smash(o); if (G.stop > 0) return; continue; }
-      if (d < o.minD) { o.minD = d; if (d < gz) nearest(o); }
+      if (d < o.minD) { o.minD = d; if (d < gz) nearest(o); if (o.soft && d < P.graze.dist[2] * m.graze) p.edgeT = G.t; }
       if (d < (o.soft ? -P.beat.slack : 0)) {                               // 4面のバーは、かすっただけなら当たりにしない（下の graze で「かみひとえ！」になる）
         const brk = o.t === 'break';
         if (p.burst > 0) { o.done = true; p.burst = 0; p.inv = Math.max(p.inv, 0.7); stop(0.05); S.smash(false); F.graze(p.x, p.y, p.s, o.nx || 0, o.ny || 0, 2, p.v); F.shake(1); pop('ゴツン', 'low'); }   // 岩は割れない。1回だけ守られる
@@ -184,9 +184,10 @@
     if (G.stage !== 3 && G.stage !== 4 && G.starN === Math.ceil(W.starTotal * P.cardStars)) { pop('強化 2枚！', 'full', 0, 1); S.cheer(0.8); }
   }
   function playNote(o) {
-    o.done = true; const q = Math.hypot(p.x - o.x, p.y - o.y); if (q > o.R + 0.55) return;
-    const good = q < 1.35; G.noteN++; combo(1); gain(P.noteDays * (good ? 1.7 : 1)); charge(0.03); heat(0.006);
-    A.note(o.songBeat * 60 / A.bpm, o.midi, o.len, good); F.ring(o.x, o.y, p.s + 1, p.v * 0.7, good ? 7.5 : 5.5, good ? [1, 0.85, 0.4] : [1, 0.4, 0.8], 0.36); F.sparkle(o.x, o.y, p.s + 1, [1, 0.85, 0.4], good ? 7 : 3, p.v);
+    o.done = true; const q = Math.hypot(p.x - o.x, p.y - o.y); if (q > P.beat.take) return;
+    const edge = G.t - (p.edgeT || -9) < 0.12, good = edge || q < 1.35; G.noteN++; combo(1); gain(P.noteDays * (edge ? 2.4 : good ? 1.7 : 1));   // 柱ぎりぎりで取ると、和音になって点も高い。寄せるほど得（#006）
+    charge(0.03); heat(0.006);
+    A.note(o.songBeat * 60 / A.bpm, o.midi, o.len, good, edge); F.ring(o.x, o.y, p.s + 1, p.v * 0.7, good ? 7.5 : 5.5, good ? [1, 0.85, 0.4] : [1, 0.4, 0.8], 0.36); F.sparkle(o.x, o.y, p.s + 1, [1, 0.85, 0.4], good ? 7 : 3, p.v);
   }
 
   // ───────── 区切り・できごと ─────────

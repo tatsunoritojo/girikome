@@ -7,7 +7,7 @@
 (function () {
   const U = GK.U;
   const A = GK.A = { ctx: null, level: 0, name: '' };
-  let c, master, musIn, musF, duckG, musV, sfx, sfxV, rev, noiseB, T0 = 0, step = 0, song = null;
+  let c, master, musIn, musF, duckG, musV, sfx, sfxV, rev, revM, noiseB, T0 = 0, step = 0, song = null;
   let windG, windF, watG, chg = null;
   const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -50,7 +50,7 @@
       g.connect(n);
     }
     n.connect(o.out || sfx);
-    if (o.send) { const s = c.createGain(); s.gain.value = o.send; n.connect(s); s.connect(rev); }
+    if (o.send) { const s = c.createGain(); s.gain.value = o.send; n.connect(s); s.connect(o.out === musIn ? revM : rev); }
     const end = t + dur + 0.12;
     for (const d of o.det || [0]) {
       const w = c.createOscillator(); w.type = o.type || 'sine'; w.detune.value = d;
@@ -70,7 +70,7 @@
     n.type = o.type || 'highpass'; n.Q.value = o.q || 0.7; n.frequency.setValueAtTime(o.f, t); if (o.f2) n.frequency.exponentialRampToValueAtTime(o.f2, t + o.dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(o.dur, a + 0.01));
     s.connect(n); n.connect(g); g.connect(o.out || sfx);
-    if (o.send) { const q = c.createGain(); q.gain.value = o.send; g.connect(q); q.connect(rev); }
+    if (o.send) { const q = c.createGain(); q.gain.value = o.send; g.connect(q); q.connect(o.out === musIn ? revM : rev); }
     s.start(t, Math.random() * 1.5); s.stop(t + o.dur + 0.05);
   }
   const kick = (t, v, out) => { tone({ t, f: 155, f2: 44, slide: 0.09, dur: 0.24, vol: 0.62 * v, out }); noise({ t, dur: 0.018, vol: 0.16 * v, f: 1800, out }); };
@@ -128,7 +128,9 @@
     // 残響も計算で作る
     const len = Math.floor(c.sampleRate * 1.7), ir = c.createBuffer(2, len, c.sampleRate);
     for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-    rev = G(0.5); const conv = c.createConvolver(); conv.buffer = ir; rev.connect(conv); conv.connect(master);
+    // 残響も、音楽と効果音それぞれの音量に従わせる（音量0なのに、響きだけ残らないように）
+    const hall = (v, out) => { const g = G(v), q = c.createConvolver(); q.buffer = ir; g.connect(q); q.connect(out); return g; };
+    rev = hall(0.65, sfxV); revM = hall(0.87, musV);
     // 環境音：優先度は最も低いが、無音にはしない（#202）
     const loop = (type, fr, q) => { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = G(0); s.buffer = noiseB; s.loop = true; f.type = type; f.frequency.value = fr; f.Q.value = q; s.connect(f); f.connect(g); g.connect(sfxV); s.start(); return [g, f]; };
     [windG, windF] = loop('bandpass', 500, 0.5); watG = loop('highpass', 2600, 0.4)[0];
@@ -139,12 +141,12 @@
   A.volume = () => {
     if (!c) return; const o = U.save.opt;
     musV.gain.setTargetAtTime(Math.pow(o.bgm / 10, 1.4) * 0.95, c.currentTime, 0.03);
-    sfxV.gain.setTargetAtTime(Math.pow(o.se / 10, 1.4) * 1.05, c.currentTime, 0.03);
+    sfxV.gain.setTargetAtTime(Math.pow(o.se / 10, 1.4) * 0.9, c.currentTime, 0.03);
   };
   // ───────── 外の曲（bgm/ フォルダ） ─────────
   // ext：いま使う外の曲（読み込み中も含む）　src：鳴っている音源
   let ext = null, src = null;
-  const LV = [0.7, 1, 1, 1.12], FAR = 620, NEAR = 20000;                    // 【盛り上がりごとの音量】【遠くで鳴る感じ】タイトルとリザルトはこもらせ、本編で一気に開く
+  const LV = [1.3, 0.86, 0.86, 0.96], FAR = 1500, NEAR = 20000;             // 【盛り上がりごとの音量】【遠くで鳴る感じ】タイトルとリザルトはこもらせ、本編で開く。変えるのは音色で、聞こえる大きさはそろえる。FAR を下げすぎると、小さいスピーカーで消える（#054）
   function extStop(sec) {
     if (!src) return; const q = src, n = c.currentTime; src = null;
     q.g.gain.cancelScheduledValues(n); q.g.gain.setTargetAtTime(0, n, sec / 3); q.s.stop(n + sec * 2);
@@ -277,11 +279,12 @@
     [[0, 72], [0.11, 74], [0.22, 76], [0.33, 79], [0.5, 84], [0.5, 79], [0.5, 76], [0.72, 86], [0.86, 88], [0.86, 84], [0.86, 79]].forEach(([d, m], i) => tone({ t: t + d, f: hz(m + k), type: 'sawtooth', det: [-6, 6], dur: i > 7 ? 1.1 : 0.24, vol: 0.075, cut: 3400, sus: i > 7, send: 0.4 }));
   });
   // 拍ステージ：プレイヤーが通った輪が、主旋律を鳴らす
-  A.note = (time, m, len, good) => {
+  A.note = (time, m, len, good, edge) => {
     if (!c || c.state !== 'running') return;
     const t = Math.max(c.currentTime, T0 + time), f = hz(m + (song ? song.key : 0)), dur = len * 2 * A.stepDur();
     tone({ t, f, type: 'sawtooth', det: [-8, 8], dur, vol: good ? 0.1 : 0.075, a: 0.006, sus: true, cut: good ? 5200 : 3000, q: 1.2, out: musIn, send: 0.35, vib: 0.006 });
     tone({ t, f: f * 2, dur: 0.18, vol: 0.09, type: 'triangle', out: musIn, send: 0.4 });
     if (good) tone({ t, f: f * 1.5, type: 'sawtooth', dur: dur * 0.8, vol: 0.032, sus: true, cut: 3000, out: musIn, send: 0.3 });
+    if (edge) tone({ t: t + 0.03, f: f * 4, type: 'triangle', dur: 0.32, vol: 0.05, out: musIn, send: 0.6 });
   };
 })();

@@ -60,7 +60,7 @@
     const ca = Math.cos(rx), sa = Math.sin(rx), cb = Math.cos(ry), sb = Math.sin(ry), cc = Math.cos(rz), sc = Math.sin(rz);
     return [cc * cb * v[0] + (cc * sb * sa - sc * ca) * v[1] + (cc * sb * ca + sc * sa) * v[2], sc * cb * v[0] + (sc * sb * sa + cc * ca) * v[1] + (sc * sb * ca - cc * sa) * v[2], -sb * v[0] + cb * sa * v[1] + cb * ca * v[2]];
   };
-  const BODY = U.col('#ffd36b', 1.15), BLACK = [0.004, 0.004, 0.01], CHEEK = U.col('#ff7a6b', 0.95), HI = [1.6, 1.6, 1.6];
+  const BODY = U.col('#ffbe3c', 1.1), RIM = U.col('#3a1a4a', 0.35), BLACK = [0.004, 0.004, 0.01], CHEEK = U.col('#ff7a6b', 0.95), HI = [1.6, 1.6, 1.6];
   function comet() {
     const p = G.p; if (!G.showComet) return;
     let sx = 1, sy = 1, sz = 1;
@@ -72,6 +72,7 @@
     const S = 2.1, x = p.x + vib, y = p.y, rx = clamp(p.vy * 0.022, -0.7, 0.7), ry = clamp(-p.vx * 0.02, -0.7, 0.7), rz = clamp(-p.vx * 0.03, -0.8, 0.8) + p.spin + (p.hurtT > 0 ? 0.5 : 0);
     const fl = p.hurtT > 0 ? 0.7 : p.inv > 0 && p.burst <= 0 ? (Math.sin(G.t * 34) > 0 ? 0.42 : 0) : 0;
     X.add(K.STAR, x, y, p.s, S * sx, S * sy, S * sz * 1.25, rx, ry, rz, BODY, 0.05 + 0.5 * p.charge + (p.burst > 0 ? 0.7 : 0), 6, 0, fl, 0);
+    X.add(K.STAR, x, y, p.s, S * sx * 1.17, S * sy * 1.17, S * sz * 1.35, rx, ry, rz, RIM, 0, 10, 0, 0, 0);   // 明るい空や水面でも溶けないように、暗いふちをつける（#035 #130）
     // 顔（前向き。リザルトで見える）
     const part = (k, ox, oy, oz, a, b, c, col, pat, e) => { const q = rot([ox * S * sx, oy * S * sy, oz * S * sz * 1.25], rx, ry, rz); X.add(k, x + q[0], y + q[1], p.s - q[2], a, b, c, rx, ry, rz, col, e || 0, pat, 0, 0, 0); };
     const happy = G.mode === 'clear' || G.mode === 'ending', shut = p.hold || p.hurtT > 0, bl = !shut && (G.t % 3.1) < 0.1, h = shut || bl ? 0.07 : happy ? 0.17 : 0.4;

@@ -32,6 +32,7 @@
   // ───────── HUD：遊びやすく、面白くなる物だけを出す（#252） ─────────
   UI.hud = G => {
     const on = G.mode === 'play' || G.mode === 'dead'; cls('hud', 'on', on);
+    cls('toasts', 'low', G.mode === 'clear' || G.mode === 'ending');
     if (!on) return;
     const p = G.p, st = G.st;
     text('hearts', '♥'.repeat(Math.max(0, p.hp)) + '♡'.repeat(Math.max(0, p.hpMax - p.hp))); cls('hearts', 'low', p.hp === 1);

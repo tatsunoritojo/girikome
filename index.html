@@ -105,7 +105,7 @@ body.touch #btn-pause{display:block}
 
 #screen.result{align-items:flex-end;padding-right:calc(var(--u)*7)}
 .rbox{position:relative;padding:calc(var(--u)*2.2) calc(var(--u)*3);border-radius:calc(var(--u)*2);background:rgba(8,8,28,.66)}
-.rk{position:absolute;right:calc(var(--u)*1.4);top:calc(var(--u)*-6);font:900 calc(var(--u)*11)/1 var(--m);color:var(--ac);opacity:.9}
+.rk{position:absolute;right:calc(var(--u)*1.4);top:calc(var(--u)*-6.2);font:900 calc(var(--u)*8)/1 var(--m);color:var(--ac);opacity:.9}
 .rbox table{border-spacing:0 .34em;font-size:calc(var(--u)*2)}
 .rbox th{text-align:left;font-size:calc(var(--u)*1.6);padding-right:2em;opacity:.85}
 .rbox td{text-align:right;min-width:7.5em;font-variant-numeric:tabular-nums}
@@ -134,8 +134,9 @@ body.touch #btn-pause{display:block}
 #constel i{position:absolute;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:rgba(255,255,255,.35)}
 #constel i.on{width:9px;height:9px;margin:-4.5px;background:#fff;box-shadow:0 0 10px 3px #ffd76a,0 0 26px 6px rgba(255,170,70,.7)}
 
-#toasts{position:fixed;left:50%;top:calc(var(--u)*7);transform:translateX(-50%);pointer-events:none;z-index:6}
-.toast{margin-bottom:8px;padding:.5em 1.4em;border-radius:99px;background:rgba(255,226,122,.95);color:#1c1230;font-size:calc(var(--u)*1.8);text-align:center;animation:toast 3.6s forwards}
+#toasts{position:fixed;width:max-content;left:50%;top:calc(var(--u)*7);transform:translateX(-50%);pointer-events:none;z-index:6}
+@media (orientation:landscape){#toasts.low{left:calc(var(--u)*4);top:auto;bottom:calc(var(--u)*3);transform:none}#toasts.low .toast{margin-left:0}}   /* リザルトの表（右）と、星の顔（まん中）を隠さない */
+.toast{width:fit-content;margin:0 auto 8px;padding:.5em 1.4em;border-radius:99px;background:rgba(255,226,122,.95);color:#1c1230;font-size:calc(var(--u)*1.8);text-align:center;animation:toast 3.6s forwards}
 .toast span{margin-left:.8em;font-size:.78em}
 @keyframes toast{0%{opacity:0;transform:translateY(-24px)}8%,85%{opacity:1;transform:none}100%{opacity:0}}
 #debug{display:none;position:fixed;right:8px;top:8px;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.78);font:12px/1.7 monospace;z-index:9;cursor:default}
