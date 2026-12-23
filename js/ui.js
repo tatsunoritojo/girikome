@@ -53,6 +53,11 @@
   UI.hud = G => {
     const on = G.mode === 'play' || G.mode === 'dead'; cls('hud', 'on', on);
     cls('toasts', 'low', G.mode === 'clear' || G.mode === 'ending');
+    // タイトルの星はコース上を飛ぶ。タップ領域だけを投影位置に追従させる。
+    if (UI.menu?.cls === 'title') {
+      const q = GK.X.project(G.p.x, G.p.y, 0);
+      if (q) $('flying-star').style.transform = 'translate(' + q[0] + 'px,' + q[1] + 'px) translate(-50%,-50%)';
+    }
     if (!on) return;
     const p = G.p, st = G.st;
     text('hearts', '♥'.repeat(Math.max(0, p.hp)) + '♡'.repeat(Math.max(0, p.hpMax - p.hp))); cls('hearts', 'low', p.hp === 1);
@@ -135,7 +140,7 @@
   // 戻り値 true ＝ メニューが入力を使った
   UI.update = dt => {
     const m = UI.menu, h = I.hit; if (!m) return false;
-    if (m.arrival !== undefined) m.arrival = Math.min(1, m.arrival + dt * (m.cls === 'title' ? 1.8 : 2.5));
+    if (m.arrival !== undefined) m.arrival = Math.min(1, m.arrival + dt * 2.5);
     if (m.cls === 'stars') {
       if (h.up || h.down) { m.rear = !m.rear; mark(); A.sfx.ui('move'); }
       m.turn = U.damp(m.turn, m.rear ? Math.PI : 0, 10, dt);
@@ -182,7 +187,7 @@
   UI.title = () => {
     $('scard').className = '';
     const sv = U.save, st = GK.STAGES, first = sv.plays === 0;
-    const items = [{ label: first ? 'はじめる' : sv.reached > 0 && sv.reached < 5 ? '続きから　' + (sv.reached + 1) + '面「' + st[sv.reached].kanji + '」' : 'はじめから', help: first ? '近いほど、強くなる。' : sv.reached > 0 && sv.reached < 5 ? '前回到達したステージから再開' : '1面「掠」からスタート', act: () => GK.go(sv.reached < 5 ? sv.reached : 0) }];
+    const items = [{ label: first ? 'はじめる' : sv.reached > 0 && sv.reached < 5 ? '続きから　' + (sv.reached + 1) + '面' : 'はじめから', help: first ? '1面「掠」からスタート' : sv.reached > 0 && sv.reached < 5 ? (sv.reached + 1) + '面「' + st[sv.reached].kanji + '」から再開' : '1面「掠」からスタート', act: () => GK.go(sv.reached < 5 ? sv.reached : 0) }];
     const parts = st.reduce((a, s, i) => a + GK.planet(i).n, 0), open = GK.SKINS.map((s, i) => s.open() ? i : -1).filter(i => i >= 0);
     items.push({ label: '星を選ぶ', help: '選択中　' + GK.Stars.current().name, act: UI.stars });
     items.push({ label: 'ステージを選ぶ', help: '惑星のかけら　' + parts + ' / 20', act: UI.select });
@@ -190,11 +195,11 @@
     if (open.length > 1) items.push({ label: 'すがた', val: () => GK.SKINS[sv.skin].name, adj: d => { sv.skin = open[(open.indexOf(sv.skin) + d + open.length) % open.length]; U.store(); GK.dress(); GK.G.p.spinV = 26; }, help: '左右で きがえます（' + open.length + ' / ' + GK.SKINS.length + '）' });
     items.push({ label: '設定', help: '音量・画質・振動・操作方法', act: () => UI.options(UI.title) });
     const by = GK.B.credits().map(q => q.by);
-    UI.open({ cls: 'title', arrival: 0, items, head: '<h1 class="logo"><img src="art/title.svg" alt="ギリギリコメット"><small lang="en">GIRIGIRI COMET</small></h1><div class="portrait" data-ui data-do="stars" title="星を選ぶ"></div>', foot: by.length ? '<p class="cred">音楽　' + esc(by.join('、')) + '</p>' : '', back: () => { UI.menu.sel = 0; mark(); } });
+    UI.open({ cls: 'title', items, head: '<div class="logo"><small lang="en">GIRI GIRI COMET</small><h1><span>ギリギリ</span><span>コメット</span></h1><p>' + st[0].theme + '</p></div><div id="flying-star" data-ui data-do="stars" title="星を選ぶ"></div>', foot: by.length ? '<p class="cred">音楽　' + esc(by.join('、')) + '</p>' : '', back: () => { UI.menu.sel = 0; mark(); } });
   };
   // 顔を描く領域もほかのメニューと同じ単位でレイアウトする。
   UI.portrait = el => {
-    if (!UI.menu) return null;
+    if (!UI.menu || UI.menu.cls === 'title') return null;
     el ||= $('screen').querySelector('.portrait');
     if (!el) return null;
     const b = el.getBoundingClientRect(), { W, H } = GK.X;

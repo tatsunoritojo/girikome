@@ -27,7 +27,10 @@ try {
   const usable = () => page.evaluate(() => GK.Stars.list.filter(s => s.open()).map(s => s.id).join(''));
   await page.goto(url);
   await ready('A');
-  await page.locator('.logo img').evaluate(e => e.decode());
+  assert.equal(await page.locator('.logo h1').textContent(), 'ギリギリコメット');
+  await page.waitForFunction(() => GK.G.p.s > 8);
+  assert.ok(await page.evaluate(() => GK.G.stage === 0 && GK.F.water && !GK.UI.portrait() && GK.X.ribbons[0].n > 1));
+  await shot('title');
   assert.equal(await usable(), 'ABCD');
   assert.equal(await page.evaluate(() => GK.Stars.status(GK.Stars.list[1])), undefined);
   await open();

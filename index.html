@@ -121,30 +121,30 @@ body:not([data-m=title]) #constel{opacity:0}
 /* 星の描画位置 */
 .portrait{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}
 #screen.result .portrait{left:24%;top:61%;width:min(25vw,36vh)}
-/* タイトルは夜明けの地球。選択中の行を、短い光跡で示す。 */
+/* タイトルは1面の峡谷。文字の後ろだけ暗くして、水面と進路を見せる。 */
 #screen:is(.title,.stars,.select){
   --z:min(1vw,1.8vh);--light:#ffdfaf;--muted:#afbdce;
   font-family:"Hiragino Sans","Yu Gothic UI","YuGothic","Noto Sans JP",sans-serif;
   font-weight:400;letter-spacing:.06em;text-shadow:0 1px 6px #030711aa;font-variant-numeric:tabular-nums}
-#screen.title{--edge:9%}
-.title .logo{position:absolute;left:var(--edge);top:22%;width:min(50vw,90vh);line-height:0;pointer-events:none;animation:rise .8s ease-out}
-@keyframes rise{from{opacity:0;transform:translateY(7%)}}
-.logo img{width:100%;display:block}
-.title .logo small{display:flex;align-items:center;margin:.94em 0 0 .22em;gap:1.3em;font:400 calc(var(--z)*1.12)/1.2 "Helvetica Neue",Arial,sans-serif;letter-spacing:.54em;color:var(--light)}
-.title .logo small::before{content:"";height:1px;width:3.45em;background:currentColor}
-.title .portrait{left:68%;top:33%;width:min(15vw,21vh);pointer-events:auto;cursor:pointer}
-#screen.title .list{position:absolute;left:var(--edge);top:63%;transform:translateY(-50%);font-size:calc(var(--z)*1.89);line-height:1.35}
-#screen.title:has(li:nth-child(6)) .list{font-size:calc(var(--z)*1.73)}
-#screen.title .list li{position:relative;min-width:10em;width:max-content;padding:.45em .3em;margin:0;justify-content:flex-start;align-items:center;gap:1.2em;color:#bcc7d3;letter-spacing:.14em;background:none;white-space:nowrap;transition:color .18s,transform .18s}
-#screen.title .list li.sel{transform:none;color:#fff6e7;font-weight:600;text-shadow:0 0 1.2em #ffdcb655}
-#screen.title .list li>*{transition:transform .18s}
-#screen.title .list li.sel>*{transform:translateX(.72em)}
-#screen.title .list .sel::before{content:"";position:absolute;right:calc(100% - .14em);width:min(8vw,4.7em);height:1px;background:linear-gradient(90deg,transparent,var(--light))}
-#screen.title .list .sel::after{content:"";position:absolute;right:calc(100% - .26em);width:.24em;height:.24em;border-radius:50%;background:white;box-shadow:0 0 .25em .045em #ffdfaf,0 0 .9em .16em #ffac51}
-.title .list em{font-size:.8em;color:var(--light)}
-#screen.title .help,.title .cred{position:absolute;bottom:5.6%;margin:0;min-height:0;font-size:calc(var(--z)*1.22);letter-spacing:.11em;line-height:1.4;color:#c9d2dd}
-#screen.title .help{left:var(--edge);text-align:left}
-.title .cred{right:5%;font-size:calc(var(--z)*1.08);opacity:.75}
+#screen.title{
+  --z:min(1.24vw,1.77vh);align-items:flex-start;padding-left:7vw;
+  background:linear-gradient(90deg,#170c1c99,rgba(29,14,34,.40) 23%,transparent 53%);
+  text-shadow:0 2px 6px #1b081dd9}
+.title .logo{pointer-events:none}
+.title .logo small{font:500 calc(var(--z)*1.45)/1.4 "Helvetica Neue",Arial,sans-serif;letter-spacing:.55em;color:#ffe8cb}
+.title .logo h1{font:900 calc(var(--z)*7.45)/1.04 var(--m);letter-spacing:-.03em;margin:.04em 0;text-shadow:0 .04em .15em #41113288,0 0 .35em #ff803359}
+.title .logo h1 span{display:block}
+.title .logo h1 span+span{margin-left:.9em}
+.title .logo p{font-size:calc(var(--z)*1.94);font-weight:600;letter-spacing:.065em;margin:.68em 0 1em}
+#flying-star{position:absolute;top:0;left:0;width:max(48px,min(16vw,17vh));aspect-ratio:1;cursor:pointer}
+#screen.title .list{position:relative;font-size:calc(var(--z)*1.95);font-weight:500;line-height:1.25;letter-spacing:.1em}
+#screen.title .list li{margin:0 0 .22em;align-items:center;min-width:13.6em;white-space:nowrap;padding:.51em 1.18em;background:#1e102573;transition:background .14s,transform .14s}
+#screen.title .list li.sel{background:#fffaf3;transform:scale(1.025);color:#281726;font-weight:700}
+.title .list em{font-size:.86em}
+#screen.title .help,.title .cred{font-size:calc(var(--z)*1.4);letter-spacing:.08em;color:#fff3e6}
+#screen.title .help{margin-top:.75em;min-height:1.5em;text-align:left}
+.title .cred{position:absolute;right:3%;bottom:3%;font-size:calc(var(--z)*1.13);opacity:.88}
+#screen.title:has(li:nth-child(6)){--z:min(1.22vw,1.64vh)}
 
 /* 2つの選択画面で、見出し・模型・操作・一覧の位置をそろえる。 */
 #screen:is(.stars,.select) h2{position:absolute;top:7.5%;left:6%;transform:translateY(-50%);line-height:1.25;font-family:inherit;font-weight:500;font-size:calc(var(--z)*2.05);letter-spacing:.12em;display:flex;align-items:center;gap:1em}
@@ -297,12 +297,16 @@ body[data-m=title] #constel.on{opacity:.34}
   #screen.result{align-items:center;justify-content:flex-end;padding:0 0 calc(var(--u)*5)}
   #screen.ach .list{width:calc(var(--u)*46)}
   .info{min-height:calc(var(--u)*30);max-width:94vw}
-  .title .logo{top:11%;width:min(82vw,56vh)}
-  .title .logo small{font-size:min(2.7vw,1.52vh)}
-  .title .portrait{top:31%;left:63%;width:min(22vw,12vh)}
-  #screen.title .list,#screen.title:has(li:nth-child(6)) .list{top:68.5%;font-size:min(5vw,2.76vh)}
-  #screen.title .list li{padding:.5em .1em}
-  #screen.title .help{bottom:7.5%;font-size:min(3.4vw,1.95vh)}
+  #screen.title,#screen.title:has(li:nth-child(6)){
+    --z:min(2.4vw,1.08vh);justify-content:space-between;padding:8vh 0 8.5vh 7vw;
+    background:linear-gradient(155deg,#18091991,transparent 48%),linear-gradient(0deg,#160b20ab,transparent 52%)}
+  .title .logo small{font-size:calc(var(--z)*1.51)}
+  .title .logo h1{font-size:calc(var(--z)*6.6)}
+  .title .logo p{font-size:calc(var(--z)*1.98)}
+  #screen.title .list{margin-top:auto;font-size:min(4.45vw,2.4vh)}
+  #screen.title .list li{min-width:11.75em;gap:.6em;padding:.54em .98em}
+  #screen.title .list em{font-size:.75em}
+  #screen.title .help{font-size:calc(var(--z)*1.62)}
   .title .cred{font-size:min(2.7vw,1.53vh);bottom:max(2.4vh,env(safe-area-inset-bottom))}
   #constel{top:1%;right:5%;width:48%;height:17%}
   #screen:is(.stars,.select){--z:min(1.85vw,1.06vh)}

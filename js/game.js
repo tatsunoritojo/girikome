@@ -23,7 +23,7 @@
     rewards.forEach((s, i) => {
       if (was[i] || !s.open() || announced.has(s)) return;
       announced.add(s);
-      UI.toast((s.id ? '星' : 'すがた') + '「' + s.name + '」を てにいれた！', s.id ? 'タイトルの「星をえらぶ」で使えます' : 'タイトルの「すがた」で きがえられます');
+      UI.toast((s.id ? '星' : 'すがた') + '「' + s.name + '」を てにいれた！', s.id ? 'タイトルの「星を選ぶ」で使えます' : 'タイトルの「すがた」で きがえられます');
       S.fanfare(); S.cheer(1.2);
     });
   }

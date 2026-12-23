@@ -335,11 +335,11 @@ void main(){
   o=vec4(min(col,vec3(24.)),alpha);
 }`];
 
-  // 見出しの背後は暗く保ち、地球と展示中の星に光を集める。
+  // 星とステージの選択では見出しの背後を暗く保つ。
   SH.showcase = [FSQ, HEAD + NOISE + `
 in vec2 vUv; out vec4 o;
 uniform vec4 uHero; uniform float uTime,uArrival; uniform int uScene; uniform vec3 uAccent;
-uniform sampler2D tSky,tEarth,tCloud;
+uniform sampler2D tSky;
 vec3 heavens(vec2 q,float t){
   vec2 uv=vec2(.39+.25*q.x+.105*q.y-.00044*t,.52-.24*q.y+.12*q.x);
   vec3 sky=texture(tSky,uv).rgb;
@@ -350,64 +350,11 @@ vec3 heavens(vec2 q,float t){
   c+=a*mix(vec3(.42,.58,.82),vec3(1.,.84,.64),h21(id+4.))*(exp(-dot(st,st)*1450.)+.021*exp(-dot(st,st)*46.));
   return c;
 }
-// 地平線をまたぐ斜光。雲と地表を別の速さで動かす。
-vec3 earth(vec2 q,float t,vec3 sky,float asp){
-  bool tall=asp<=1.;
-  float radius=tall?max(.91,2.14*asp):1.56;
-  vec2 center=vec2(.52*asp,(tall?.117:.072)-radius);
-  vec2 d=q-center;
-  float r=length(d), h=r-radius;
-  vec2 sun=vec2(-.205*asp,sqrt(max(.01,radius*radius-sq(.205*asp))));
-  vec2 v=d-sun;
-  float s=length(v);
-  vec3 air=mix(vec3(.048,.28,.82),vec3(.84,.42,.16),exp(-s*6.));
-  vec3 c=sky*(.2+.8*smoothstep(.03,.4,h));
-  if(h>0.){
-    c+=air*(.24*exp(-63.*h)+.047*exp(-12.*h));
-  }else{
-    vec3 n=vec3(d/radius,sqrt(max(0.,1.-sq(r/radius))));
-    vec2 j=mat2(.87,.493,-.493,.87)*n.xy;
-    vec2 uv=vec2(atan(j.x,n.z)/6.28318+.9+.0013*t,.5-asin(clamp(j.y,-1.,1.))/3.14159);
-    vec3 ground=texture(tEarth,uv).rgb;
-    float cloud=texture(tCloud,uv+vec2(.0008*t,.0)).r;
-    float light=max(0.,dot(n,normalize(vec3(sun/radius,-1.3))));
-    vec3 blue=vec3(.005,.024,.06)+ground*ground*vec3(.37,.72,1.1);
-    vec3 sea=blue+smoothstep(.02,.94,cloud)*vec3(.54,.71,.87);
-    sea*=.014+.92*light*light;
-    sea+=vec3(.002,.003,.008)+vec3(.009,.047,.14)*pow(1.-n.z,3.);
-    c=sea+air*pow(1.-n.z,9.)*.54;
-  }
-  c+=mix(vec3(.39,1.14,2.1),vec3(2.2,1.28,.69),exp(-s*5.))*exp(-abs(h)*296.);
-  c+=vec3(.25,.105,.046)*exp(-s*6.)+vec3(1.95,.75,.23)*exp(-s*34.);
-  c+=vec3(6.,4.,2.)*exp(-s*115.)+vec3(.41,.24,.075)*exp(-abs(v.y)*430.-abs(v.x)*7.);
-  return c;
-}
-// 彗星の尾。細い光の筋と、少し曲がって広がる塵の層を分ける。
-vec3 trail(vec2 p,float t){
-  vec2 v=mat2(.832,-.555,.555,.832)*p;
-  float r=length(p), x=max(0.,v.x), y=v.y;
-  vec3 hue=mix(vec3(1.35,.78,.36),uAccent,.24);
-  vec3 c=hue*(.038*exp(-r*10.)+.54*exp(-r*88.));
-  float a=exp(-x*3.8)*smoothstep(-.003,.003,v.x);
-  float noise=vn(vec2(x*16.-t*1.25,y*295.));
-  float band=y+.17*x*x;
-  c+=hue*a*exp(-sq(band/(.003+x*.051)))*(.32+.73*noise);
-  c+=vec3(.48,.72,1.)*a*exp(-sq(y/(.0016+.025*x)))*(.45+.45*noise);
-  c+=hue*a*1.68*exp(-abs(band)*1130.);
-  return c+vec3(8.,6.,4.)*exp(-r*396.);
-}
 void main(){
   vec2 p=(vUv*2.-1.-uHero.xy)/uHero.zw;
   float t=uTime,r=length(p),asp=uHero.w/uHero.z;
   vec2 q=(vUv-.5)*vec2(asp,1.);
-  if(uScene==1){
-    vec3 c=earth(q,t,heavens(q,t),asp);
-    vec2 delta=p*uHero.w*.5+vec2(.021,.014)*sin(t*.31)-vec2(.26,.173)*pow(1.-uArrival,3.);
-    c+=trail(delta,t);
-    float shade=asp<=1.?smoothstep(.32,.58,vUv.y):smoothstep(.08,.73,vUv.x);
-    shade*=smoothstep(.018,.142,vUv.y);
-    o=vec4(c*(.22+.78*shade),1.);
-  }else if(uScene==2 || uScene==4){
+  if(uScene==2 || uScene==4){
     vec3 c=heavens(q*1.08,t);
     float k=asp<=1.?vUv.y:1.-vUv.x;
     c*=.26+.74*smoothstep(.27,.63,k);

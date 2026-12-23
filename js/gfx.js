@@ -618,10 +618,6 @@
       gl.disable(gl.DEPTH_TEST);
       use('showcase'); gl.bindVertexArray(vaoEmpty);
       if (E.scene !== 3) bindMap('stars_milky_way', 3, 'tSky');
-      if (E.scene === 1) {
-        bindMap('earth_daymap', 4, 'tEarth');
-        bindMap('earth_clouds', 5, 'tCloud');
-      }
       f1('uArrival', E.arrival);
       i1('uScene', E.scene); f4('uHero', ...E.hero); f1('uTime', E.time); f3('uAccent', E.accent);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
